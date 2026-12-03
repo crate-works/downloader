@@ -1,4 +1,5 @@
 import { ArrowDownWideNarrow, ArrowUpNarrowWide } from 'lucide-react';
+
 import { SortPicker } from '#/components/common/SortPicker.tsx';
 import { Button } from '#/components/ui/button.tsx';
 import { RELEVANCE, type SortState } from '#/lib/searchModel.ts';
