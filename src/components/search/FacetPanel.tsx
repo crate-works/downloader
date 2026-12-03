@@ -5,6 +5,7 @@ import type { DeclaredFacet } from '#/lib/searchModel.ts';
 import { cn } from '#/lib/utils.ts';
 import type { FacetFilters, Facets } from '#/shared/types/search.ts';
 
+import { DateFacetSection } from './DateFacetSection.tsx';
 import { FacetCategorySection } from './FacetCategorySection.tsx';
 
 const filtersEqual = (a: FacetFilters, b: FacetFilters): boolean => {
@@ -61,6 +62,18 @@ export const FacetPanel = ({ facets, buckets, filters, isFetching, onFiltersChan
     });
   }, []);
 
+  const handleSetValues = useCallback((key: string, values: string[]) => {
+    setPendingFilters((prev) => {
+      const next = { ...prev, [key]: values };
+
+      if (values.length === 0) {
+        delete next[key];
+      }
+
+      return next;
+    });
+  }, []);
+
   const handleApply = () => {
     onFiltersChange(pendingFilters);
   };
@@ -74,8 +87,7 @@ export const FacetPanel = ({ facets, buckets, filters, isFetching, onFiltersChan
     onFiltersChange({});
   };
 
-  // Date Facets aren't rendered yet.
-  const visibleFacets = facets.filter(({ key, type }) => type !== 'date' && ((buckets?.[key]?.length ?? 0) > 0 || (filters[key]?.length ?? 0) > 0));
+  const visibleFacets = facets.filter(({ key }) => (buckets?.[key]?.length ?? 0) > 0 || (filters[key]?.length ?? 0) > 0);
 
   if (!buckets && !hasActiveFilters) {
     return null;
@@ -105,15 +117,26 @@ export const FacetPanel = ({ facets, buckets, filters, isFetching, onFiltersChan
 
       {applyResetButtons}
 
-      {visibleFacets.map(({ key, label }) => (
-        <FacetCategorySection
-          key={key}
-          label={label}
-          buckets={buckets?.[key] ?? []}
-          selectedValues={pendingFilters[key] ?? []}
-          onToggle={(value) => handleToggle(key, value)}
-        />
-      ))}
+      {visibleFacets.map(({ key, label, type }) =>
+        type === 'date' ? (
+          <DateFacetSection
+            key={key}
+            label={label}
+            buckets={buckets?.[key] ?? []}
+            selectedYears={pendingFilters[key] ?? []}
+            onToggle={(year) => handleToggle(key, year)}
+            onChange={(years) => handleSetValues(key, years)}
+          />
+        ) : (
+          <FacetCategorySection
+            key={key}
+            label={label}
+            buckets={buckets?.[key] ?? []}
+            selectedValues={pendingFilters[key] ?? []}
+            onToggle={(value) => handleToggle(key, value)}
+          />
+        ),
+      )}
 
       {applyResetButtons}
     </div>

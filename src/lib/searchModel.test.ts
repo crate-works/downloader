@@ -7,8 +7,11 @@ import {
   facetValueText,
   filtersFromSearchParams,
   filtersToSearchParams,
+  groupByDecade,
   sortFromSearchParams,
   sortParams,
+  toRequestFilters,
+  yearToRange,
 } from './searchModel.ts';
 
 const capabilities = (facets: Capabilities['search']['facets'], filters: Capabilities['search']['filters']): Capabilities => ({
@@ -90,10 +93,13 @@ describe('URL search params and Filters', () => {
     expect(filtersFromSearchParams(caps, filtersToSearchParams(caps, filters))).toEqual(filters);
   });
 
-  it('leaves date Filters out until date Facets are supported', () => {
+  it('keeps four-digit years for a date Facet and drops any other value', () => {
     const withDate = capabilities({ originatedOn: {} }, { originatedOn: { type: 'date' } });
 
-    expect(filtersFromSearchParams(withDate, { originatedOn: ['1965'] })).toEqual({});
+    expect(filtersFromSearchParams(withDate, { originatedOn: ['1965', '0850', '65', '1965-01-01', 'abcd', 1972, '19650'] })).toEqual({
+      originatedOn: ['1965', '0850', '1972'],
+    });
+    expect(filtersFromSearchParams(withDate, { originatedOn: 'nineteen' })).toEqual({});
   });
 });
 
@@ -224,5 +230,96 @@ describe('sortParams', () => {
     const state = { sort: 'name', order: 'desc' } as const;
 
     expect(sortFromSearchParams(caps, sortParams(state))).toEqual(state);
+  });
+});
+
+describe('groupByDecade', () => {
+  const buckets = [
+    { name: '1965', count: 9 },
+    { name: '1968', count: 1 },
+    { name: '1972', count: 6 },
+  ];
+
+  it('groups years into decades, newest first, with summed counts and years oldest first', () => {
+    expect(groupByDecade(buckets, [])).toEqual([
+      { name: '1970s', count: 6, selection: 'none', years: [{ name: '1972', count: 6 }] },
+      {
+        name: '1960s',
+        count: 10,
+        selection: 'none',
+        years: [
+          { name: '1965', count: 9 },
+          { name: '1968', count: 1 },
+        ],
+      },
+    ]);
+  });
+
+  it('reads the year from a zero-padded name', () => {
+    expect(
+      groupByDecade(
+        [
+          { name: '0850', count: 2 },
+          { name: '1901', count: 1 },
+        ],
+        [],
+      ).map(({ name }) => name),
+    ).toEqual(['1900s', '850s']);
+  });
+
+  it('orders decades and years numerically even when the response is unordered', () => {
+    const decades = groupByDecade(
+      [
+        { name: '1968', count: 1 },
+        { name: '0850', count: 1 },
+        { name: '1965', count: 1 },
+        { name: '2001', count: 1 },
+      ],
+      [],
+    );
+
+    expect(decades.map(({ name, years }) => [name, years.map((year) => year.name)])).toEqual([
+      ['2000s', ['2001']],
+      ['1960s', ['1965', '1968']],
+      ['850s', ['0850']],
+    ]);
+  });
+
+  it('marks a decade all, some or none selected', () => {
+    expect(groupByDecade(buckets, ['1965', '1968', '1972']).map(({ selection }) => selection)).toEqual(['all', 'all']);
+    expect(groupByDecade(buckets, ['1968']).map(({ selection }) => selection)).toEqual(['none', 'some']);
+  });
+
+  it('keeps a selected year missing from the response with count 0', () => {
+    expect(groupByDecade([{ name: '1972', count: 6 }], ['1965'])).toEqual([
+      { name: '1970s', count: 6, selection: 'none', years: [{ name: '1972', count: 6 }] },
+      { name: '1960s', count: 0, selection: 'all', years: [{ name: '1965', count: 0 }] },
+    ]);
+  });
+
+  it('skips values whose name is not a year', () => {
+    expect(groupByDecade([{ name: 'unknown', count: 3 }], [])).toEqual([]);
+  });
+});
+
+describe('request Filters', () => {
+  it('turns a year into a whole-year range', () => {
+    expect(yearToRange('1965')).toEqual({ gte: '1965-01-01', lte: '1965-12-31' });
+    expect(yearToRange('0850')).toEqual({ gte: '0850-01-01', lte: '0850-12-31' });
+  });
+
+  it('sends a date Filter as year ranges and other Filters as their values', () => {
+    const facets = [
+      { key: 'inLanguage', label: 'Language', type: 'string' as const },
+      { key: 'originatedOn', label: 'Date originated', type: 'date' as const },
+    ];
+
+    expect(toRequestFilters(facets, { inLanguage: ['bis'], originatedOn: ['1965', '1972'] })).toEqual({
+      inLanguage: ['bis'],
+      originatedOn: [
+        { gte: '1965-01-01', lte: '1965-12-31' },
+        { gte: '1972-01-01', lte: '1972-12-31' },
+      ],
+    });
   });
 });

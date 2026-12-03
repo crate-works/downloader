@@ -1,11 +1,11 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import type { SortOrder } from '#/lib/searchModel.ts';
 import { searchEntities } from '#/server/functions/search.ts';
-import type { FacetFilters } from '#/shared/types/search.ts';
+import type { RequestFilters } from '#/shared/types/search.ts';
 
 type UseSearchOptions = {
   query: string;
-  filters?: FacetFilters | undefined;
+  filters?: RequestFilters | undefined;
   limit?: number;
   offset?: number;
   sort?: string | undefined;

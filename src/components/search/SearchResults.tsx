@@ -12,7 +12,7 @@ import { Pagination } from '#/components/ui/pagination.tsx';
 import { usePagePrefetch } from '#/hooks/usePagePrefetch.ts';
 import { useRangeSelect } from '#/hooks/useRangeSelect.ts';
 import { useSearch } from '#/hooks/useSearch.ts';
-import { type DeclaredFacet, type SortState, sortParams } from '#/lib/searchModel.ts';
+import { type DeclaredFacet, type SortState, sortParams, toRequestFilters } from '#/lib/searchModel.ts';
 import type { SortOption } from '#/lib/sort.ts';
 import { type Entity, isCollection, isEssence, isObject } from '#/shared/types/entity.ts';
 import type { FacetFilters } from '#/shared/types/search.ts';
@@ -46,10 +46,11 @@ export const SearchResults = ({
   onFiltersChange,
 }: SearchResultsProps) => {
   const offset = (page - 1) * pageSize;
+  const requestFilters = useMemo(() => filters && toRequestFilters(facets, filters), [facets, filters]);
 
   const { data, isLoading, isFetching, isError, error } = useSearch({
     query,
-    filters,
+    filters: requestFilters,
     limit: pageSize,
     offset,
     ...sortParams(sort),

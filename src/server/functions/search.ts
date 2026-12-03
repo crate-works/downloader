@@ -6,7 +6,7 @@ import type { SearchRequest } from '#/shared/types/index.ts';
 
 const searchSchema = z.object({
   query: z.string(),
-  filters: z.record(z.string(), z.array(z.string())).optional(),
+  filters: z.record(z.string(), z.union([z.array(z.string()), z.array(z.object({ gte: z.string().optional(), lte: z.string().optional() }))])).optional(),
   limit: z.number().int().positive().optional(),
   offset: z.number().int().nonnegative().optional(),
   sort: z.string().min(1).optional(),

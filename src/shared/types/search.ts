@@ -6,10 +6,14 @@ export type Facets = Record<string, FacetBucket[]>;
 
 export type FacetFilters = Record<string, string[]>;
 
+export type DateRange = { gte?: string | undefined; lte?: string | undefined };
+
+export type RequestFilters = Record<string, string[] | DateRange[]>;
+
 export type SearchRequest = {
   searchType: 'basic' | 'advanced';
   query: string;
-  filters?: FacetFilters | undefined;
+  filters?: RequestFilters | undefined;
   limit?: number | undefined;
   offset?: number | undefined;
   sort?: string | undefined;
