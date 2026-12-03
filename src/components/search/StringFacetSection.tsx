@@ -6,33 +6,33 @@ import { Input } from '#/components/ui/input.tsx';
 import type { SearchInput } from '#/hooks/queries.ts';
 import { useFacetShowMore } from '#/hooks/useFacetShowMore.ts';
 import { facetValueDisplay, showMoreButton } from '#/lib/searchModel.ts';
-import type { FacetBucket } from '#/shared/types/search.ts';
+import type { FacetValue } from '#/shared/types/search.ts';
 
 import { FacetSection } from './FacetSection.tsx';
 
 const INITIAL_VISIBLE = 5;
 
-type FacetCategorySectionProps = {
+type StringFacetSectionProps = {
   facetKey: string;
   label: string;
-  buckets: FacetBucket[];
+  values: FacetValue[];
   selectedValues: string[];
   onToggle: (value: string) => void;
-  showMoreRequest?: SearchInput | undefined;
+  fullListRequest?: SearchInput | undefined;
 };
 
-export const FacetCategorySection = ({ facetKey, label, buckets, selectedValues, onToggle, showMoreRequest }: FacetCategorySectionProps) => {
+export const StringFacetSection = ({ facetKey, label, values, selectedValues, onToggle, fullListRequest }: StringFacetSectionProps) => {
   const [isExpanded, setIsExpanded] = useState(true);
   // 'loaded' reveals every loaded value; 'all' also loads the rest from the archive.
   const [showing, setShowing] = useState<'some' | 'loaded' | 'all'>('some');
   const [searchText, setSearchText] = useState('');
 
   const isSearching = searchText.length > 0;
-  const fullList = useFacetShowMore(showMoreRequest, facetKey, isExpanded && (showing === 'all' || isSearching));
-  const canLoadMore = showMoreRequest !== undefined && fullList.data === undefined && !fullList.isError;
+  const fullList = useFacetShowMore(fullListRequest, facetKey, isExpanded && (showing === 'all' || isSearching));
+  const canLoadMore = fullListRequest !== undefined && fullList.data === undefined && !fullList.isError;
   const isLoadingAll = canLoadMore && fullList.isFetching;
 
-  const sortedValues = useMemo(() => facetValueDisplay(fullList.data ?? buckets, selectedValues), [fullList.data, buckets, selectedValues]);
+  const sortedValues = useMemo(() => facetValueDisplay(fullList.data ?? values, selectedValues), [fullList.data, values, selectedValues]);
 
   const filteredValues = useMemo(() => {
     if (!isSearching) {
@@ -47,11 +47,11 @@ export const FacetCategorySection = ({ facetKey, label, buckets, selectedValues,
   const isShowingAll = showing !== 'some';
   const visibleValues = isSearching || isShowingAll ? filteredValues : filteredValues.slice(0, INITIAL_VISIBLE);
 
-  const button = showMoreButton({ loaded: sortedValues.length, initialVisible: INITIAL_VISIBLE, isShowingAll, canLoadMore });
+  const showMore = showMoreButton({ loaded: sortedValues.length, initialVisible: INITIAL_VISIBLE, isShowingAll, canLoadMore });
   const buttonProps = (() => {
-    switch (button?.action) {
+    switch (showMore?.action) {
       case 'reveal':
-        return { text: `Show ${button.hidden} more`, onClick: () => setShowing('loaded') };
+        return { text: `Show ${showMore.hidden} more`, onClick: () => setShowing('loaded') };
       case 'load':
         return { text: 'Show more', onClick: () => setShowing('all') };
       case 'fewer':

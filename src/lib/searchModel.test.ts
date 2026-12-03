@@ -286,14 +286,14 @@ describe('sortParams', () => {
 });
 
 describe('groupByDecade', () => {
-  const buckets = [
+  const values = [
     { name: '1965', count: 9 },
     { name: '1968', count: 1 },
     { name: '1972', count: 6 },
   ];
 
   it('groups years into decades, newest first, with summed counts and years oldest first', () => {
-    expect(groupByDecade(buckets, [])).toEqual([
+    expect(groupByDecade(values, [])).toEqual([
       { name: '1970s', count: 6, selection: 'none', years: [{ name: '1972', count: 6 }] },
       {
         name: '1960s',
@@ -338,8 +338,8 @@ describe('groupByDecade', () => {
   });
 
   it('marks a decade all, some or none selected', () => {
-    expect(groupByDecade(buckets, ['1965', '1968', '1972']).map(({ selection }) => selection)).toEqual(['all', 'all']);
-    expect(groupByDecade(buckets, ['1968']).map(({ selection }) => selection)).toEqual(['none', 'some']);
+    expect(groupByDecade(values, ['1965', '1968', '1972']).map(({ selection }) => selection)).toEqual(['all', 'all']);
+    expect(groupByDecade(values, ['1968']).map(({ selection }) => selection)).toEqual(['none', 'some']);
   });
 
   it('keeps a selected year missing from the response with count 0', () => {

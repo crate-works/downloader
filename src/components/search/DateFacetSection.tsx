@@ -3,22 +3,22 @@ import { useMemo, useState } from 'react';
 
 import { Checkbox } from '#/components/ui/checkbox.tsx';
 import { type Decade, groupByDecade, toggleDecade, toggleValue } from '#/lib/searchModel.ts';
-import type { FacetBucket } from '#/shared/types/search.ts';
+import type { FacetValue } from '#/shared/types/search.ts';
 
 import { FacetSection } from './FacetSection.tsx';
 
 type DateFacetSectionProps = {
   label: string;
-  buckets: FacetBucket[];
+  values: FacetValue[];
   selectedYears: string[];
   onChange: (years: string[]) => void;
 };
 
-export const DateFacetSection = ({ label, buckets, selectedYears, onChange }: DateFacetSectionProps) => {
+export const DateFacetSection = ({ label, values, selectedYears, onChange }: DateFacetSectionProps) => {
   const [isExpanded, setIsExpanded] = useState(true);
   const [expandedDecades, setExpandedDecades] = useState<Set<string>>(new Set());
 
-  const decades = useMemo(() => groupByDecade(buckets, selectedYears), [buckets, selectedYears]);
+  const decades = useMemo(() => groupByDecade(values, selectedYears), [values, selectedYears]);
 
   const toggleExpansion = (decade: string) => {
     setExpandedDecades((prev) => {

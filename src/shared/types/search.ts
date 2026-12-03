@@ -1,8 +1,8 @@
 import type { EntityRef } from './file.ts';
 
-export type FacetBucket = { name: string; count: number; label?: string | undefined };
+export type FacetValue = { name: string; count: number; label?: string | undefined };
 
-export type Facets = Record<string, FacetBucket[]>;
+export type Facets = Record<string, FacetValue[]>;
 
 export type FacetFilters = Record<string, string[]>;
 

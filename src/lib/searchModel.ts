@@ -1,5 +1,5 @@
 import { collator, type SortOption } from '#/lib/sort.ts';
-import type { Capabilities, DateRange, FacetBucket, FacetFilters, RequestFilters, SearchRequest, SortOrder } from '#/shared/types/index.ts';
+import type { Capabilities, DateRange, FacetFilters, FacetValue, RequestFilters, SearchRequest, SortOrder } from '#/shared/types/index.ts';
 
 const RESERVED_PARAMS: readonly string[] = ['q', 'page', 'pageSize', 'sort', 'order'];
 
@@ -51,30 +51,27 @@ export const declaredFilters = (facets: DeclaredFacet[], params: Record<string, 
 
 export const toggleValue = (values: string[], value: string): string[] => (values.includes(value) ? values.filter((v) => v !== value) : [...values, value]);
 
-const withMissingSelected = (buckets: FacetBucket[], selected: string[]): FacetBucket[] => {
-  const names = new Set(buckets.map(({ name }) => name));
+const withMissingSelected = (values: FacetValue[], selected: string[]): FacetValue[] => {
+  const names = new Set(values.map(({ name }) => name));
 
-  return [...buckets, ...selected.filter((name) => !names.has(name)).map((name) => ({ name, count: 0 }))];
+  return [...values, ...selected.filter((name) => !names.has(name)).map((name) => ({ name, count: 0 }))];
 };
 
-type FacetValue = { name: string; count: number; text: string; searchText: string };
+type FacetValueRow = { name: string; count: number; text: string; searchText: string };
 
-const compareText = (a: FacetValue, b: FacetValue) => collator.compare(a.text, b.text);
+const compareText = (a: FacetValueRow, b: FacetValueRow) => collator.compare(a.text, b.text);
 
-export const facetValueDisplay = (buckets: FacetBucket[], selected: string[]): FacetValue[] => {
-  const values = withMissingSelected(buckets, selected).map(({ name, count, label }) => {
+export const facetValueDisplay = (values: FacetValue[], selected: string[]): FacetValueRow[] => {
+  const rows = withMissingSelected(values, selected).map(({ name, count, label }) => {
     const text = label ?? name;
 
     return { name, count, text, searchText: text.toLowerCase() };
   });
 
-  return [
-    ...values.filter(({ name }) => selected.includes(name)).sort(compareText),
-    ...values.filter(({ name }) => !selected.includes(name)).sort(compareText),
-  ];
+  return [...rows.filter(({ name }) => selected.includes(name)).sort(compareText), ...rows.filter(({ name }) => !selected.includes(name)).sort(compareText)];
 };
 
-export const facetValueText = (buckets: FacetBucket[] | undefined, name: string): string => buckets?.find((bucket) => bucket.name === name)?.label ?? name;
+export const facetValueText = (values: FacetValue[] | undefined, name: string): string => values?.find((value) => value.name === name)?.label ?? name;
 
 type ShowMoreButton = { action: 'reveal'; hidden: number } | { action: 'load' } | { action: 'fewer' } | undefined;
 
@@ -138,8 +135,8 @@ export type Decade = { name: string; count: number; selection: 'all' | 'some' | 
 
 const decadeOf = (year: string) => Math.floor(Number(year) / 10) * 10;
 
-export const groupByDecade = (buckets: FacetBucket[], selected: string[]): Decade[] => {
-  const years = withMissingSelected(buckets, selected)
+export const groupByDecade = (values: FacetValue[], selected: string[]): Decade[] => {
+  const years = withMissingSelected(values, selected)
     .filter(({ name }) => isYear(name))
     .map(({ name, count }) => ({ name, count }));
 
@@ -171,9 +168,9 @@ export const toggleDecade = (selected: string[], decade: Decade): string[] => {
     : [...selected, ...decadeYears.filter((year) => !selected.includes(year))];
 };
 
-type FacetRequest = Pick<SearchRequest, 'query' | 'filters'>;
+export type ShowMoreBaseRequest = Pick<SearchRequest, 'query' | 'filters'>;
 
-export const showMoreRequest = (facet: DeclaredFacet, incompleteFacets: string[] | undefined, request: FacetRequest) => {
+export const showMoreRequest = (facet: DeclaredFacet, incompleteFacets: string[] | undefined, request: ShowMoreBaseRequest) => {
   if (facet.maxSize === undefined || !incompleteFacets?.includes(facet.key)) {
     return undefined;
   }

@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 
 import { Button } from '#/components/ui/button.tsx';
-import { type DeclaredFacet, showMoreRequest, toggleValue } from '#/lib/searchModel.ts';
+import { type DeclaredFacet, type ShowMoreBaseRequest, showMoreRequest, toggleValue } from '#/lib/searchModel.ts';
 import { cn } from '#/lib/utils.ts';
-import type { FacetBucket, FacetFilters, Facets, SearchRequest } from '#/shared/types/search.ts';
+import type { FacetFilters, Facets, FacetValue } from '#/shared/types/search.ts';
 
 import { DateFacetSection } from './DateFacetSection.tsx';
-import { FacetCategorySection } from './FacetCategorySection.tsx';
+import { StringFacetSection } from './StringFacetSection.tsx';
 
-const EMPTY: string[] = [];
-const NO_BUCKETS: FacetBucket[] = [];
+const NO_SELECTION: string[] = [];
+const NO_VALUES: FacetValue[] = [];
 
 const filtersEqual = (a: FacetFilters, b: FacetFilters): boolean => {
   const aKeys = Object.keys(a).filter((k) => (a[k]?.length ?? 0) > 0);
@@ -32,15 +32,15 @@ const filtersEqual = (a: FacetFilters, b: FacetFilters): boolean => {
 
 type FacetPanelProps = {
   facets: DeclaredFacet[];
-  buckets?: Facets | undefined;
+  facetValues?: Facets | undefined;
   filters: FacetFilters;
   isFetching: boolean;
   onFiltersChange: (filters: FacetFilters) => void;
-  request: Pick<SearchRequest, 'query' | 'filters'>;
+  request: ShowMoreBaseRequest;
   incompleteFacets?: string[] | undefined;
 };
 
-export const FacetPanel = ({ facets, buckets, filters, isFetching, onFiltersChange, request, incompleteFacets }: FacetPanelProps) => {
+export const FacetPanel = ({ facets, facetValues, filters, isFetching, onFiltersChange, request, incompleteFacets }: FacetPanelProps) => {
   const [pendingFilters, setPendingFilters] = useState<FacetFilters>(filters);
 
   // Sync pending state when the applied filters change externally
@@ -64,7 +64,7 @@ export const FacetPanel = ({ facets, buckets, filters, isFetching, onFiltersChan
     });
   };
 
-  const handleToggle = (key: string, value: string) => setValues(key, toggleValue(pendingFilters[key] ?? EMPTY, value));
+  const handleToggle = (key: string, value: string) => setValues(key, toggleValue(pendingFilters[key] ?? NO_SELECTION, value));
 
   const handleApply = () => {
     onFiltersChange(pendingFilters);
@@ -79,9 +79,9 @@ export const FacetPanel = ({ facets, buckets, filters, isFetching, onFiltersChan
     onFiltersChange({});
   };
 
-  const visibleFacets = facets.filter(({ key }) => (buckets?.[key]?.length ?? 0) > 0 || (filters[key]?.length ?? 0) > 0);
+  const visibleFacets = facets.filter(({ key }) => (facetValues?.[key]?.length ?? 0) > 0 || (filters[key]?.length ?? 0) > 0);
 
-  if (!buckets && !hasActiveFilters) {
+  if (!facetValues && !hasActiveFilters) {
     return null;
   }
 
@@ -109,27 +109,24 @@ export const FacetPanel = ({ facets, buckets, filters, isFetching, onFiltersChan
 
       {applyResetButtons}
 
-      {visibleFacets.map((facet) =>
-        facet.type === 'date' ? (
-          <DateFacetSection
-            key={facet.key}
-            label={facet.label}
-            buckets={buckets?.[facet.key] ?? NO_BUCKETS}
-            selectedYears={pendingFilters[facet.key] ?? EMPTY}
-            onChange={(years) => setValues(facet.key, years)}
-          />
+      {visibleFacets.map((facet) => {
+        const values = facetValues?.[facet.key] ?? NO_VALUES;
+        const selected = pendingFilters[facet.key] ?? NO_SELECTION;
+
+        return facet.type === 'date' ? (
+          <DateFacetSection key={facet.key} label={facet.label} values={values} selectedYears={selected} onChange={(years) => setValues(facet.key, years)} />
         ) : (
-          <FacetCategorySection
+          <StringFacetSection
             key={facet.key}
             facetKey={facet.key}
             label={facet.label}
-            buckets={buckets?.[facet.key] ?? NO_BUCKETS}
-            selectedValues={pendingFilters[facet.key] ?? EMPTY}
+            values={values}
+            selectedValues={selected}
             onToggle={(value) => handleToggle(facet.key, value)}
-            showMoreRequest={showMoreRequest(facet, incompleteFacets, request)}
+            fullListRequest={showMoreRequest(facet, incompleteFacets, request)}
           />
-        ),
-      )}
+        );
+      })}
 
       {applyResetButtons}
     </div>
