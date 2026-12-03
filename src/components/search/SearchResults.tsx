@@ -12,10 +12,9 @@ import { Pagination } from '#/components/ui/pagination.tsx';
 import { usePagePrefetch } from '#/hooks/usePagePrefetch.ts';
 import { useRangeSelect } from '#/hooks/useRangeSelect.ts';
 import { useSearch } from '#/hooks/useSearch.ts';
-import { type DeclaredFacet, type SortState, showMoreRequest, sortParams, toRequestFilters } from '#/lib/searchModel.ts';
+import { type DeclaredFacet, type SortState, sortParams, toRequestFilters } from '#/lib/searchModel.ts';
 import type { SortOption } from '#/lib/sort.ts';
 import { type Entity, isCollection, isEssence, isObject } from '#/shared/types/entity.ts';
-import type { Capabilities } from '#/shared/types/index.ts';
 import type { FacetFilters } from '#/shared/types/search.ts';
 import { useSelectionStore } from '#/store/selectionStore.ts';
 
@@ -26,7 +25,6 @@ type SearchResultsProps = {
   sort: SortState;
   sorts: SortOption<string>[];
   facets: DeclaredFacet[];
-  capabilities: Capabilities;
   filters?: FacetFilters | undefined;
   onPageChange: (page: number) => void;
   onPageSizeChange: (size: number) => void;
@@ -41,7 +39,6 @@ export const SearchResults = ({
   sort,
   sorts,
   facets,
-  capabilities,
   filters,
   onPageChange,
   onPageSizeChange,
@@ -61,11 +58,7 @@ export const SearchResults = ({
 
   const activeFilters = filters ?? {};
 
-  const incompleteFacets = data?.incompleteFacets;
-  const showMoreRequestFor = useCallback(
-    (facet: string) => showMoreRequest({ query, filters: requestFilters, ...sortParams(sort) }, facet, capabilities, incompleteFacets),
-    [query, requestFilters, sort, capabilities, incompleteFacets],
-  );
+  const facetRequest = useMemo(() => ({ query, filters: requestFilters }), [query, requestFilters]);
   const totalPages = data ? Math.ceil(data.total / pageSize) : 0;
 
   const prefetch = usePagePrefetch(data?.entities);
@@ -141,7 +134,8 @@ export const SearchResults = ({
           filters={activeFilters}
           isFetching={isFetching}
           onFiltersChange={onFiltersChange}
-          showMoreRequestFor={showMoreRequestFor}
+          request={facetRequest}
+          incompleteFacets={data?.incompleteFacets}
         />
       </aside>
 

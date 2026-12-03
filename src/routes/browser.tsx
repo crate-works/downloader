@@ -3,21 +3,12 @@ import { useMemo } from 'react';
 import { z } from 'zod';
 import { SelectionSummary } from '#/components/browser/SelectionSummary.tsx';
 import { SearchResults } from '#/components/search/SearchResults.tsx';
-import {
-  declaredFacets,
-  declaredSorts,
-  filtersFromSearchParams,
-  filtersToSearchParams,
-  type SortState,
-  sortFromSearchParams,
-  sortParams,
-} from '#/lib/searchModel.ts';
+import { declaredFacets, declaredFilters, declaredSorts, type SortState, sortFromSearchParams, sortParams } from '#/lib/searchModel.ts';
 import { getAuthStatus } from '#/server/functions/auth.ts';
 import { getCapabilities } from '#/server/functions/capabilities.ts';
 import { DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS } from '#/shared/constants.ts';
 import type { FacetFilters } from '#/shared/types/search.ts';
 
-// `sort`, `order` and any other param (a potential Filter) are left to the search model.
 const browserSearchSchema = z.looseObject({
   q: z.string().min(1).optional(),
   page: z.number().int().positive().optional().default(1),
@@ -57,10 +48,10 @@ function BrowserPage() {
   const sort = useMemo(() => sortFromSearchParams(capabilities, search), [capabilities, search]);
 
   const filters = useMemo(() => {
-    const result = filtersFromSearchParams(capabilities, search);
+    const result = declaredFilters(facets, search);
 
     return Object.keys(result).length > 0 ? result : undefined;
-  }, [capabilities, search]);
+  }, [facets, search]);
 
   const buildSearchParams = (overrides: {
     page?: number;
@@ -73,7 +64,7 @@ function BrowserPage() {
     const activeFilters = overrides.filters ?? filters ?? {};
 
     return {
-      ...filtersToSearchParams(capabilities, activeFilters),
+      ...declaredFilters(facets, activeFilters),
       q: activeQuery || undefined,
       page: overrides.page ?? page,
       pageSize: overrides.pageSize ?? pageSize,
@@ -125,7 +116,6 @@ function BrowserPage() {
         sort={sort}
         sorts={sorts}
         facets={facets}
-        capabilities={capabilities}
         filters={filters}
         onPageChange={handlePageChange}
         onPageSizeChange={handlePageSizeChange}

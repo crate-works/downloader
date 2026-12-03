@@ -1,16 +1,17 @@
-import type { SortOption } from '#/lib/sort.ts';
-import type { Capabilities, DateRange, FacetBucket, FacetFilters, RequestFilters } from '#/shared/types/index.ts';
+import { collator, type SortOption } from '#/lib/sort.ts';
+import type { Capabilities, DateRange, FacetBucket, FacetFilters, RequestFilters, SearchRequest, SortOrder } from '#/shared/types/index.ts';
 
-export const RESERVED_PARAMS: readonly string[] = ['q', 'page', 'pageSize', 'sort', 'order'];
+const RESERVED_PARAMS: readonly string[] = ['q', 'page', 'pageSize', 'sort', 'order'];
 
 const FACET_TYPES = ['string', 'boolean', 'date'] as const;
 
 type FacetType = (typeof FACET_TYPES)[number];
 
-export type DeclaredFacet = { key: string; label: string; type: FacetType };
+export type DeclaredFacet = { key: string; label: string; type: FacetType; maxSize?: number };
 
 const isFacetType = (type: string | undefined): type is FacetType => FACET_TYPES.includes(type as FacetType);
 
+// The archive only resizes string facets.
 export const declaredFacets = (capabilities: Capabilities): DeclaredFacet[] =>
   Object.entries(capabilities.search.facets).flatMap(([key, facet]) => {
     const type = capabilities.search.filters[key]?.type;
@@ -19,7 +20,9 @@ export const declaredFacets = (capabilities: Capabilities): DeclaredFacet[] =>
       return [];
     }
 
-    return [{ key, label: facet.label ?? key, type }];
+    const max = capabilities.search.facetSize?.max;
+
+    return [{ key, label: facet.label ?? key, type, ...(type === 'string' && max !== undefined ? { maxSize: max } : {}) }];
   });
 
 const isScalar = (value: unknown): value is string | number | boolean => ['string', 'number', 'boolean'].includes(typeof value);
@@ -32,10 +35,11 @@ const toValues = (param: unknown): string[] => {
   return values.filter(isScalar).map(String);
 };
 
-export const filtersFromSearchParams = (capabilities: Capabilities, params: Record<string, unknown>): FacetFilters => {
+// Used both ways: URL params → Filters, and Filters → URL params.
+export const declaredFilters = (facets: DeclaredFacet[], params: Record<string, unknown>): FacetFilters => {
   const filters: FacetFilters = {};
 
-  for (const { key, type } of declaredFacets(capabilities)) {
+  for (const { key, type } of facets) {
     const values = toValues(params[key]).filter((value) => type !== 'date' || isYear(value));
     if (values.length > 0) {
       filters[key] = values;
@@ -45,16 +49,24 @@ export const filtersFromSearchParams = (capabilities: Capabilities, params: Reco
   return filters;
 };
 
-export const filtersToSearchParams = (capabilities: Capabilities, filters: FacetFilters): Record<string, string[]> =>
-  filtersFromSearchParams(capabilities, filters);
+export const toggleValue = (values: string[], value: string): string[] => (values.includes(value) ? values.filter((v) => v !== value) : [...values, value]);
 
-export type FacetValue = { name: string; count: number; text: string };
+const withMissingSelected = (buckets: FacetBucket[], selected: string[]): FacetBucket[] => {
+  const names = new Set(buckets.map(({ name }) => name));
 
-const compareText = (a: FacetValue, b: FacetValue) => a.text.localeCompare(b.text, undefined, { sensitivity: 'base' });
+  return [...buckets, ...selected.filter((name) => !names.has(name)).map((name) => ({ name, count: 0 }))];
+};
+
+type FacetValue = { name: string; count: number; text: string; searchText: string };
+
+const compareText = (a: FacetValue, b: FacetValue) => collator.compare(a.text, b.text);
 
 export const facetValueDisplay = (buckets: FacetBucket[], selected: string[]): FacetValue[] => {
-  const missing = selected.filter((name) => !buckets.some((bucket) => bucket.name === name)).map((name) => ({ name, count: 0, text: name }));
-  const values = [...buckets.map(({ name, count, label }) => ({ name, count, text: label ?? name })), ...missing];
+  const values = withMissingSelected(buckets, selected).map(({ name, count, label }) => {
+    const text = label ?? name;
+
+    return { name, count, text, searchText: text.toLowerCase() };
+  });
 
   return [
     ...values.filter(({ name }) => selected.includes(name)).sort(compareText),
@@ -64,6 +76,34 @@ export const facetValueDisplay = (buckets: FacetBucket[], selected: string[]): F
 
 export const facetValueText = (buckets: FacetBucket[] | undefined, name: string): string => buckets?.find((bucket) => bucket.name === name)?.label ?? name;
 
+type ShowMoreButton = { action: 'reveal'; hidden: number } | { action: 'load' } | { action: 'fewer' } | undefined;
+
+export const showMoreButton = ({
+  loaded,
+  initialVisible,
+  isShowingAll,
+  canLoadMore,
+}: {
+  loaded: number;
+  initialVisible: number;
+  isShowingAll: boolean;
+  canLoadMore: boolean;
+}): ShowMoreButton => {
+  const hidden = loaded - initialVisible;
+
+  if (!isShowingAll && hidden > 0) {
+    return { action: 'reveal', hidden };
+  }
+  if (canLoadMore) {
+    return { action: 'load' };
+  }
+  if (hidden > 0) {
+    return { action: 'fewer' };
+  }
+
+  return undefined;
+};
+
 export const RELEVANCE = 'relevance';
 
 export const declaredSorts = (capabilities: Capabilities): SortOption<string>[] => [
@@ -72,8 +112,6 @@ export const declaredSorts = (capabilities: Capabilities): SortOption<string>[] 
     .filter(([key]) => key !== RELEVANCE)
     .map(([key, sort]) => ({ value: key, label: sort.label ?? key })),
 ];
-
-export type SortOrder = 'asc' | 'desc';
 
 export type SortState = { sort: string; order: SortOrder };
 
@@ -86,32 +124,27 @@ export const sortFromSearchParams = (capabilities: Capabilities, params: Record<
   };
 };
 
-// The URL holds the API's own `sort`/`order`, so this serves both the URL and the request.
 export const sortParams = ({ sort, order }: SortState): { sort?: string; order?: SortOrder } => (sort === RELEVANCE ? {} : { sort, order });
 
 export const yearToRange = (year: string): DateRange => ({ gte: `${year}-01-01`, lte: `${year}-12-31` });
 
-export const toRequestFilters = (facets: DeclaredFacet[], filters: FacetFilters): RequestFilters =>
-  Object.fromEntries(
-    Object.entries(filters).map(([key, values]) => {
-      const isDate = facets.some((facet) => facet.key === key && facet.type === 'date');
+export const toRequestFilters = (facets: DeclaredFacet[], filters: FacetFilters): RequestFilters => {
+  const dateKeys = new Set(facets.filter(({ type }) => type === 'date').map(({ key }) => key));
 
-      return [key, isDate ? values.map(yearToRange) : values];
-    }),
-  );
+  return Object.fromEntries(Object.entries(filters).map(([key, values]) => [key, dateKeys.has(key) ? values.map(yearToRange) : values]));
+};
 
-export type DecadeSelection = 'all' | 'some' | 'none';
-
-export type Decade = { name: string; count: number; selection: DecadeSelection; years: { name: string; count: number }[] };
+export type Decade = { name: string; count: number; selection: 'all' | 'some' | 'none'; years: { name: string; count: number }[] };
 
 const decadeOf = (year: string) => Math.floor(Number(year) / 10) * 10;
 
 export const groupByDecade = (buckets: FacetBucket[], selected: string[]): Decade[] => {
-  const years = buckets.filter(({ name }) => isYear(name)).map(({ name, count }) => ({ name, count }));
-  const missing = selected.filter((name) => isYear(name) && !years.some((year) => year.name === name)).map((name) => ({ name, count: 0 }));
+  const years = withMissingSelected(buckets, selected)
+    .filter(({ name }) => isYear(name))
+    .map(({ name, count }) => ({ name, count }));
 
   const byDecade = new Map<number, { name: string; count: number }[]>();
-  for (const year of [...years, ...missing]) {
+  for (const year of years) {
     const decade = decadeOf(year.name);
     byDecade.set(decade, [...(byDecade.get(decade) ?? []), year]);
   }
@@ -120,24 +153,30 @@ export const groupByDecade = (buckets: FacetBucket[], selected: string[]): Decad
     .sort(([a], [b]) => b - a)
     .map(([decade, decadeYears]) => {
       const selectedCount = decadeYears.filter(({ name }) => selected.includes(name)).length;
-      const selection: DecadeSelection = selectedCount === 0 ? 'none' : selectedCount === decadeYears.length ? 'all' : 'some';
 
       return {
         name: `${decade}s`,
         count: decadeYears.reduce((sum, { count }) => sum + count, 0),
-        selection,
+        selection: selectedCount === 0 ? 'none' : selectedCount === decadeYears.length ? 'all' : 'some',
         years: decadeYears.sort((a, b) => a.name.localeCompare(b.name)),
       };
     });
 };
 
-// The archive only resizes string facets.
-export const showMoreRequest = <T extends object>(request: T, facet: string, capabilities: Capabilities, incompleteFacets: string[] | undefined) => {
-  const max = capabilities.search.facetSize?.max;
+export const toggleDecade = (selected: string[], decade: Decade): string[] => {
+  const decadeYears = decade.years.map(({ name }) => name);
 
-  if (max === undefined || !incompleteFacets?.includes(facet) || capabilities.search.filters[facet]?.type !== 'string') {
+  return decade.selection === 'all'
+    ? selected.filter((year) => !decadeYears.includes(year))
+    : [...selected, ...decadeYears.filter((year) => !selected.includes(year))];
+};
+
+type FacetRequest = Pick<SearchRequest, 'query' | 'filters'>;
+
+export const showMoreRequest = (facet: DeclaredFacet, incompleteFacets: string[] | undefined, request: FacetRequest) => {
+  if (facet.maxSize === undefined || !incompleteFacets?.includes(facet.key)) {
     return undefined;
   }
 
-  return { ...request, limit: 0, facetSize: { [facet]: max } };
+  return { ...request, limit: 0, facetSize: { [facet.key]: facet.maxSize } };
 };

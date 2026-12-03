@@ -1,12 +1,15 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+
 import { Button } from '#/components/ui/button.tsx';
-import type { SearchInput } from '#/hooks/useFacetShowMore.ts';
-import type { DeclaredFacet } from '#/lib/searchModel.ts';
+import { type DeclaredFacet, showMoreRequest, toggleValue } from '#/lib/searchModel.ts';
 import { cn } from '#/lib/utils.ts';
-import type { FacetFilters, Facets } from '#/shared/types/search.ts';
+import type { FacetBucket, FacetFilters, Facets, SearchRequest } from '#/shared/types/search.ts';
 
 import { DateFacetSection } from './DateFacetSection.tsx';
 import { FacetCategorySection } from './FacetCategorySection.tsx';
+
+const EMPTY: string[] = [];
+const NO_BUCKETS: FacetBucket[] = [];
 
 const filtersEqual = (a: FacetFilters, b: FacetFilters): boolean => {
   const aKeys = Object.keys(a).filter((k) => (a[k]?.length ?? 0) > 0);
@@ -33,10 +36,11 @@ type FacetPanelProps = {
   filters: FacetFilters;
   isFetching: boolean;
   onFiltersChange: (filters: FacetFilters) => void;
-  showMoreRequestFor?: (facet: string) => SearchInput | undefined;
+  request: Pick<SearchRequest, 'query' | 'filters'>;
+  incompleteFacets?: string[] | undefined;
 };
 
-export const FacetPanel = ({ facets, buckets, filters, isFetching, onFiltersChange, showMoreRequestFor }: FacetPanelProps) => {
+export const FacetPanel = ({ facets, buckets, filters, isFetching, onFiltersChange, request, incompleteFacets }: FacetPanelProps) => {
   const [pendingFilters, setPendingFilters] = useState<FacetFilters>(filters);
 
   // Sync pending state when the applied filters change externally
@@ -48,22 +52,7 @@ export const FacetPanel = ({ facets, buckets, filters, isFetching, onFiltersChan
   const hasActiveFilters = Object.values(filters).some((values) => values.length > 0);
   const hasPendingChanges = useMemo(() => !filtersEqual(pendingFilters, filters), [pendingFilters, filters]);
 
-  const handleToggle = useCallback((key: string, value: string) => {
-    setPendingFilters((prev) => {
-      const current = prev[key] ?? [];
-      const updated = current.includes(value) ? current.filter((v) => v !== value) : [...current, value];
-
-      const next = { ...prev, [key]: updated };
-
-      if (updated.length === 0) {
-        delete next[key];
-      }
-
-      return next;
-    });
-  }, []);
-
-  const handleSetValues = useCallback((key: string, values: string[]) => {
+  const setValues = (key: string, values: string[]) => {
     setPendingFilters((prev) => {
       const next = { ...prev, [key]: values };
 
@@ -73,7 +62,9 @@ export const FacetPanel = ({ facets, buckets, filters, isFetching, onFiltersChan
 
       return next;
     });
-  }, []);
+  };
+
+  const handleToggle = (key: string, value: string) => setValues(key, toggleValue(pendingFilters[key] ?? EMPTY, value));
 
   const handleApply = () => {
     onFiltersChange(pendingFilters);
@@ -118,25 +109,24 @@ export const FacetPanel = ({ facets, buckets, filters, isFetching, onFiltersChan
 
       {applyResetButtons}
 
-      {visibleFacets.map(({ key, label, type }) =>
-        type === 'date' ? (
+      {visibleFacets.map((facet) =>
+        facet.type === 'date' ? (
           <DateFacetSection
-            key={key}
-            label={label}
-            buckets={buckets?.[key] ?? []}
-            selectedYears={pendingFilters[key] ?? []}
-            onToggle={(year) => handleToggle(key, year)}
-            onChange={(years) => handleSetValues(key, years)}
+            key={facet.key}
+            label={facet.label}
+            buckets={buckets?.[facet.key] ?? NO_BUCKETS}
+            selectedYears={pendingFilters[facet.key] ?? EMPTY}
+            onChange={(years) => setValues(facet.key, years)}
           />
         ) : (
           <FacetCategorySection
-            key={key}
-            facetKey={key}
-            label={label}
-            buckets={buckets?.[key] ?? []}
-            selectedValues={pendingFilters[key] ?? []}
-            onToggle={(value) => handleToggle(key, value)}
-            showMoreRequest={showMoreRequestFor?.(key)}
+            key={facet.key}
+            facetKey={facet.key}
+            label={facet.label}
+            buckets={buckets?.[facet.key] ?? NO_BUCKETS}
+            selectedValues={pendingFilters[facet.key] ?? EMPTY}
+            onToggle={(value) => handleToggle(facet.key, value)}
+            showMoreRequest={showMoreRequest(facet, incompleteFacets, request)}
           />
         ),
       )}

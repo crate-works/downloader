@@ -1,16 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import type { Capabilities } from '#/shared/types/index.ts';
 import {
+  type Decade,
+  type DeclaredFacet,
   declaredFacets,
+  declaredFilters,
   declaredSorts,
   facetValueDisplay,
   facetValueText,
-  filtersFromSearchParams,
-  filtersToSearchParams,
   groupByDecade,
+  showMoreButton,
   showMoreRequest,
   sortFromSearchParams,
   sortParams,
+  toggleDecade,
+  toggleValue,
   toRequestFilters,
   yearToRange,
 } from './searchModel.ts';
@@ -52,6 +56,29 @@ describe('declaredFacets', () => {
     expect(declaredFacets(caps).map((facet) => facet.key)).toEqual(['inLanguage']);
   });
 
+  it('gives string facets the declared maximum facet size', () => {
+    const caps: Capabilities = {
+      sorts: {},
+      search: {
+        facets: { inLanguage: {}, hasAudio: {}, originatedOn: {} },
+        filters: { inLanguage: { type: 'string' }, hasAudio: { type: 'boolean' }, originatedOn: { type: 'date' } },
+        facetSize: { default: 10, max: 10000 },
+      },
+    };
+
+    expect(declaredFacets(caps).map(({ key, maxSize }) => [key, maxSize])).toEqual([
+      ['inLanguage', 10000],
+      ['hasAudio', undefined],
+      ['originatedOn', undefined],
+    ]);
+  });
+
+  it('gives no maximum facet size when the archive declares none', () => {
+    const caps = capabilities({ inLanguage: {} }, { inLanguage: { type: 'string' } });
+
+    expect(declaredFacets(caps)[0]).not.toHaveProperty('maxSize');
+  });
+
   it.each(['q', 'page', 'pageSize', 'sort', 'order'])('leaves out a facet whose key clashes with the %s route param', (key) => {
     const caps = capabilities({ [key]: {}, inLanguage: {} }, { [key]: { type: 'string' }, inLanguage: { type: 'string' } });
 
@@ -59,48 +86,57 @@ describe('declaredFacets', () => {
   });
 });
 
-describe('URL search params and Filters', () => {
-  const caps = capabilities(
-    { inLanguage: { label: 'Language' }, hasAudio: {}, license: {} },
-    { inLanguage: { type: 'string' }, hasAudio: { type: 'boolean' }, license: { type: 'string' } },
+describe('declaredFilters', () => {
+  const facets = declaredFacets(
+    capabilities(
+      { inLanguage: { label: 'Language' }, hasAudio: {}, license: {} },
+      { inLanguage: { type: 'string' }, hasAudio: { type: 'boolean' }, license: { type: 'string' } },
+    ),
   );
 
   it('reads Filters for declared facets', () => {
-    expect(filtersFromSearchParams(caps, { q: 'bislama', page: 2, inLanguage: ['bis', 'tpi'], hasAudio: ['true'] })).toEqual({
+    expect(declaredFilters(facets, { q: 'bislama', page: 2, inLanguage: ['bis', 'tpi'], hasAudio: ['true'] })).toEqual({
       inLanguage: ['bis', 'tpi'],
       hasAudio: ['true'],
     });
   });
 
   it('drops undeclared Filter keys', () => {
-    expect(filtersFromSearchParams(caps, { countries: ['Vanuatu'], inLanguage: ['bis'] })).toEqual({ inLanguage: ['bis'] });
+    expect(declaredFilters(facets, { countries: ['Vanuatu'], inLanguage: ['bis'] })).toEqual({ inLanguage: ['bis'] });
   });
 
   it('accepts a single hand-edited value as a one-value Filter', () => {
-    expect(filtersFromSearchParams(caps, { license: 'cc-by', hasAudio: true })).toEqual({ license: ['cc-by'], hasAudio: ['true'] });
+    expect(declaredFilters(facets, { license: 'cc-by', hasAudio: true })).toEqual({ license: ['cc-by'], hasAudio: ['true'] });
   });
 
   it('ignores empty and malformed values', () => {
-    expect(filtersFromSearchParams(caps, { inLanguage: [], license: { nested: 1 }, hasAudio: null })).toEqual({});
+    expect(declaredFilters(facets, { inLanguage: [], license: { nested: 1 }, hasAudio: null })).toEqual({});
   });
 
-  it('writes only declared, non-empty Filters back to search params', () => {
-    expect(filtersToSearchParams(caps, { inLanguage: ['bis'], license: [], countries: ['Vanuatu'] })).toEqual({ inLanguage: ['bis'] });
+  it('keeps only declared, non-empty Filters when writing them back', () => {
+    expect(declaredFilters(facets, { inLanguage: ['bis'], license: [], countries: ['Vanuatu'] })).toEqual({ inLanguage: ['bis'] });
   });
 
   it('round-trips Filters through search params', () => {
     const filters = { inLanguage: ['bis', 'tpi'], hasAudio: ['false'] };
 
-    expect(filtersFromSearchParams(caps, filtersToSearchParams(caps, filters))).toEqual(filters);
+    expect(declaredFilters(facets, declaredFilters(facets, filters))).toEqual(filters);
   });
 
   it('keeps four-digit years for a date Facet and drops any other value', () => {
-    const withDate = capabilities({ originatedOn: {} }, { originatedOn: { type: 'date' } });
+    const withDate = declaredFacets(capabilities({ originatedOn: {} }, { originatedOn: { type: 'date' } }));
 
-    expect(filtersFromSearchParams(withDate, { originatedOn: ['1965', '0850', '65', '1965-01-01', 'abcd', 1972, '19650'] })).toEqual({
+    expect(declaredFilters(withDate, { originatedOn: ['1965', '0850', '65', '1965-01-01', 'abcd', 1972, '19650'] })).toEqual({
       originatedOn: ['1965', '0850', '1972'],
     });
-    expect(filtersFromSearchParams(withDate, { originatedOn: 'nineteen' })).toEqual({});
+    expect(declaredFilters(withDate, { originatedOn: 'nineteen' })).toEqual({});
+  });
+});
+
+describe('toggleValue', () => {
+  it('adds an unselected value and removes a selected one', () => {
+    expect(toggleValue(['a'], 'b')).toEqual(['a', 'b']);
+    expect(toggleValue(['a', 'b'], 'a')).toEqual(['b']);
   });
 });
 
@@ -114,10 +150,14 @@ describe('facetValueDisplay', () => {
       [],
     );
 
-    expect(values).toEqual([
+    expect(values.map(({ name, count, text }) => ({ name, count, text }))).toEqual([
       { name: 'iso639-3:bis', count: 4, text: 'Bislama (bis) · ISO 639-3' },
       { name: 'English', count: 2, text: 'English' },
     ]);
+  });
+
+  it('gives each value its shown text in lower case for text filtering', () => {
+    expect(facetValueDisplay([{ name: 'bis', count: 1, label: 'Bislama' }], [])[0]?.searchText).toBe('bislama');
   });
 
   it('orders values alphabetically by shown text, ignoring case', () => {
@@ -131,6 +171,19 @@ describe('facetValueDisplay', () => {
     );
 
     expect(values.map((value) => value.text)).toEqual(['Apple', 'mango', 'zebra']);
+  });
+
+  it('orders numbers within shown text numerically', () => {
+    const values = facetValueDisplay(
+      [
+        { name: 'NT1-010', count: 1 },
+        { name: 'NT1-2', count: 1 },
+        { name: 'NT1-100', count: 1 },
+      ],
+      [],
+    );
+
+    expect(values.map((value) => value.text)).toEqual(['NT1-2', 'NT1-010', 'NT1-100']);
   });
 
   it('lists selected values first, each group alphabetical', () => {
@@ -150,7 +203,7 @@ describe('facetValueDisplay', () => {
   it('keeps a selected value missing from the response with count 0, shown by its name', () => {
     const values = facetValueDisplay([{ name: 'a', count: 3, label: 'Apple' }], ['https://example.org/AA1']);
 
-    expect(values).toEqual([
+    expect(values.map(({ name, count, text }) => ({ name, count, text }))).toEqual([
       { name: 'https://example.org/AA1', count: 0, text: 'https://example.org/AA1' },
       { name: 'a', count: 3, text: 'Apple' },
     ]);
@@ -217,8 +270,6 @@ describe('Sort in URL search params', () => {
 });
 
 describe('sortParams', () => {
-  const caps: Capabilities = { sorts: { name: { label: 'Name' } }, search: { facets: {}, filters: {} } };
-
   it('sends a declared Sort and its order as-is', () => {
     expect(sortParams({ sort: 'name', order: 'desc' })).toEqual({ sort: 'name', order: 'desc' });
   });
@@ -230,7 +281,7 @@ describe('sortParams', () => {
   it('round-trips a Sort through search params', () => {
     const state = { sort: 'name', order: 'desc' } as const;
 
-    expect(sortFromSearchParams(caps, sortParams(state))).toEqual(state);
+    expect(sortFromSearchParams({ sorts: { name: {} }, search: { facets: {}, filters: {} } }, sortParams(state))).toEqual(state);
   });
 });
 
@@ -325,41 +376,77 @@ describe('request Filters', () => {
   });
 });
 
+describe('toggleDecade', () => {
+  const decade = groupByDecade(
+    [
+      { name: '1965', count: 1 },
+      { name: '1968', count: 1 },
+    ],
+    [],
+  )[0] as Decade;
+
+  it('selects every year of a decade not wholly selected, keeping other selections', () => {
+    expect(toggleDecade(['1972', '1968'], { ...decade, selection: 'some' })).toEqual(['1972', '1968', '1965']);
+  });
+
+  it('clears every year of a wholly selected decade', () => {
+    expect(toggleDecade(['1972', '1965', '1968'], { ...decade, selection: 'all' })).toEqual(['1972']);
+  });
+});
+
+describe('showMoreButton', () => {
+  const state = { loaded: 12, initialVisible: 5, isShowingAll: false, canLoadMore: true };
+
+  it('reveals hidden loaded values first', () => {
+    expect(showMoreButton(state)).toEqual({ action: 'reveal', hidden: 7 });
+  });
+
+  it('loads from the archive once every loaded value is showing', () => {
+    expect(showMoreButton({ ...state, isShowingAll: true })).toEqual({ action: 'load' });
+    expect(showMoreButton({ ...state, loaded: 3 })).toEqual({ action: 'load' });
+  });
+
+  it('offers to show fewer when everything is loaded and showing', () => {
+    expect(showMoreButton({ ...state, isShowingAll: true, canLoadMore: false })).toEqual({ action: 'fewer' });
+  });
+
+  it('offers nothing when every value fits and none can be loaded', () => {
+    expect(showMoreButton({ ...state, loaded: 5, canLoadMore: false })).toBeUndefined();
+  });
+});
+
 describe('showMoreRequest', () => {
-  const nabu: Capabilities = {
+  const facets = declaredFacets({
     sorts: {},
     search: {
       facets: { inLanguage: { label: 'Language' }, hasAudio: {}, originatedOn: {} },
       filters: { inLanguage: { type: 'string' }, hasAudio: { type: 'boolean' }, originatedOn: { type: 'date' } },
       facetSize: { default: 10, max: 10000 },
     },
-  };
-  const request = { query: 'song', filters: { hasAudio: ['true'] }, limit: 50, offset: 100, sort: 'name', order: 'asc' as const };
+  });
+  const facet = (key: string) => facets.find((declared) => declared.key === key) as DeclaredFacet;
+  const request = { query: 'song', filters: { hasAudio: ['true'] } };
 
-  it('repeats the current search with no results and the maximum size for just that facet', () => {
-    expect(showMoreRequest(request, 'inLanguage', nabu, ['inLanguage', 'hasAudio'])).toEqual({
+  it('repeats the search with no results and the maximum size for just that facet', () => {
+    expect(showMoreRequest(facet('inLanguage'), ['inLanguage', 'hasAudio'], request)).toEqual({
       query: 'song',
       filters: { hasAudio: ['true'] },
       limit: 0,
-      offset: 100,
-      sort: 'name',
-      order: 'asc',
       facetSize: { inLanguage: 10000 },
     });
   });
 
   it('builds nothing for a facet the archive did not cut short', () => {
-    expect(showMoreRequest(request, 'inLanguage', nabu, ['hasAudio'])).toBeUndefined();
+    expect(showMoreRequest(facet('inLanguage'), ['hasAudio'], request)).toBeUndefined();
+    expect(showMoreRequest(facet('inLanguage'), undefined, request)).toBeUndefined();
   });
 
   it('builds nothing when the archive declares no facet size', () => {
-    const undeclared: Capabilities = { ...nabu, search: { facets: nabu.search.facets, filters: nabu.search.filters } };
-
-    expect(showMoreRequest(request, 'inLanguage', undeclared, ['inLanguage'])).toBeUndefined();
+    expect(showMoreRequest({ key: 'inLanguage', label: 'Language', type: 'string' }, ['inLanguage'], request)).toBeUndefined();
   });
 
   it('builds nothing for boolean and date facets', () => {
-    expect(showMoreRequest(request, 'hasAudio', nabu, ['hasAudio'])).toBeUndefined();
-    expect(showMoreRequest(request, 'originatedOn', nabu, ['originatedOn'])).toBeUndefined();
+    expect(showMoreRequest(facet('hasAudio'), ['hasAudio'], request)).toBeUndefined();
+    expect(showMoreRequest(facet('originatedOn'), ['originatedOn'], request)).toBeUndefined();
   });
 });

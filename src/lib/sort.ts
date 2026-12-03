@@ -6,7 +6,7 @@ export type SortOption<T extends string> = { value: T; label: string };
 // Sequence-numbered identifiers and filenames (e.g. NT1-001-002, …-010, …-100)
 // are pervasive in the catalogue, so client-side name sorting uses numeric
 // collation: `2 < 10 < 100` rather than lexicographic `100 < 2`.
-const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+export const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
 // --- Items within a collection (client-side) --------------------------------
 export type ItemSortKey = 'name-asc' | 'name-desc';
