@@ -1,5 +1,7 @@
+import { queryOptions, skipToken } from '@tanstack/react-query';
 import { getItemsInCollection } from '#/server/functions/collections.ts';
 import { getFilesInItem } from '#/server/functions/items.ts';
+import { searchEntities } from '#/server/functions/search.ts';
 
 // Shared query descriptors so the lazy hooks (useItems/useFiles) and the eager
 // prefetch (usePagePrefetch) read and write the *same* React Query cache entries.
@@ -18,3 +20,12 @@ export const filesQueryOptions = (itemId: string) => ({
   queryFn: () => getFilesInItem({ data: { itemId } }),
   staleTime: STALE_TIME,
 });
+
+export type SearchInput = Parameters<typeof searchEntities>[0]['data'];
+
+export const searchQueryOptions = (input: SearchInput | undefined) =>
+  queryOptions({
+    queryKey: ['search', input],
+    queryFn: input ? () => searchEntities({ data: input }) : skipToken,
+    staleTime: STALE_TIME,
+  });

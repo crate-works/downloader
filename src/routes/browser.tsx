@@ -3,30 +3,19 @@ import { useMemo } from 'react';
 import { z } from 'zod';
 import { SelectionSummary } from '#/components/browser/SelectionSummary.tsx';
 import { SearchResults } from '#/components/search/SearchResults.tsx';
-import { DEFAULT_SEARCH_SORT, SEARCH_SORT_OPTIONS, type SearchSortKey } from '#/lib/sort.ts';
+import { declaredFacets, declaredFilters, declaredSorts, type SortState, sortFromSearchParams, sortSearchParams } from '#/lib/searchModel.ts';
 import { getAuthStatus } from '#/server/functions/auth.ts';
+import { getCapabilities } from '#/server/functions/capabilities.ts';
 import { DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS } from '#/shared/constants.ts';
 import type { FacetFilters } from '#/shared/types/search.ts';
 
-const SEARCH_SORT_KEYS = SEARCH_SORT_OPTIONS.map((option) => option.value) as [SearchSortKey, ...SearchSortKey[]];
-
-const FACET_KEYS = ['rootCollection', 'languages_with_code', 'countries', 'collector_name', 'entity_type'] as const;
-
-const browserSearchSchema = z.object({
+const browserSearchSchema = z.looseObject({
   q: z.string().min(1).optional(),
   page: z.number().int().positive().optional().default(1),
   // `.default` keeps the param optional and fills an absent value; `.catch`
   // handles an out-of-range one (e.g. a hand-edited ?pageSize=999) by falling
   // back to the default rather than throwing.
   pageSize: z.literal(PAGE_SIZE_OPTIONS).default(DEFAULT_PAGE_SIZE).catch(DEFAULT_PAGE_SIZE),
-  // Single combined key (e.g. `name-asc`); SearchResults splits it into the
-  // sort/order pair the search API wants. `.catch` guards a hand-edited value.
-  sort: z.enum(SEARCH_SORT_KEYS).default(DEFAULT_SEARCH_SORT).catch(DEFAULT_SEARCH_SORT),
-  rootCollection: z.array(z.string()).optional(),
-  languages_with_code: z.array(z.string()).optional(),
-  countries: z.array(z.string()).optional(),
-  collector_name: z.array(z.string()).optional(),
-  entity_type: z.array(z.string()).optional(),
 });
 
 export const Route = createFileRoute('/browser')({
@@ -40,45 +29,47 @@ export const Route = createFileRoute('/browser')({
 
     return { user: auth.user };
   },
+  loader: () => getCapabilities(),
+  staleTime: 5 * 60 * 1000,
   component: BrowserPage,
 });
 
 function BrowserPage() {
   const { user } = Route.useRouteContext();
   const navigate = useNavigate();
+  const capabilities = Route.useLoaderData();
   const search = Route.useSearch();
-  const { q = '', page, pageSize, sort } = search;
+  const { q = '', page, pageSize } = search;
 
   const query = q;
 
+  const facets = useMemo(() => declaredFacets(capabilities), [capabilities]);
+  const sorts = useMemo(() => declaredSorts(capabilities), [capabilities]);
+  const sort = useMemo(() => sortFromSearchParams(capabilities, search), [capabilities, search]);
+
   const filters = useMemo(() => {
-    const result: FacetFilters = {};
-    for (const key of FACET_KEYS) {
-      const values = search[key];
-      if (values && values.length > 0) {
-        result[key] = values;
-      }
-    }
+    const result = declaredFilters(facets, search);
 
     return Object.keys(result).length > 0 ? result : undefined;
-  }, [search]);
+  }, [facets, search]);
 
-  const buildSearchParams = (overrides: { page?: number; filters?: FacetFilters; q?: string; pageSize?: number; sort?: SearchSortKey }) => {
+  const buildSearchParams = (overrides: {
+    page?: number;
+    filters?: FacetFilters;
+    q?: string;
+    pageSize?: number;
+    sort?: SortState;
+  }): Record<string, string | number | string[] | undefined> => {
     const activeQuery = overrides.q ?? q;
     const activeFilters = overrides.filters ?? filters ?? {};
-    const params: Record<string, string | number | string[] | undefined> = {
+
+    return {
+      ...declaredFilters(facets, activeFilters),
       q: activeQuery || undefined,
       page: overrides.page ?? page,
       pageSize: overrides.pageSize ?? pageSize,
-      sort: overrides.sort ?? sort,
+      ...sortSearchParams(overrides.sort ?? sort),
     };
-
-    for (const key of FACET_KEYS) {
-      const values = activeFilters[key];
-      params[key] = values && values.length > 0 ? values : undefined;
-    }
-
-    return params;
   };
 
   const handlePageChange = (newPage: number) => {
@@ -95,7 +86,7 @@ function BrowserPage() {
     });
   };
 
-  const handleSortChange = (newSort: SearchSortKey) => {
+  const handleSortChange = (newSort: SortState) => {
     // Reset to page 1: a new ordering makes the current page number meaningless.
     navigate({
       to: '/browser',
@@ -123,6 +114,8 @@ function BrowserPage() {
         page={page}
         pageSize={pageSize}
         sort={sort}
+        sorts={sorts}
+        facets={facets}
         filters={filters}
         onPageChange={handlePageChange}
         onPageSizeChange={handlePageSizeChange}

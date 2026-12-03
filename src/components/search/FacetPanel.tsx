@@ -1,20 +1,15 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { Button } from '#/components/ui/button.tsx';
+import { type DeclaredFacet, type ShowMoreBaseRequest, showMoreRequest, toggleValue } from '#/lib/searchModel.ts';
 import { cn } from '#/lib/utils.ts';
-import type { FacetFilters, Facets } from '#/shared/types/search.ts';
+import type { FacetFilters, Facets, FacetValue } from '#/shared/types/search.ts';
 
-import { FacetCategorySection } from './FacetCategorySection.tsx';
+import { DateFacetSection } from './DateFacetSection.tsx';
+import { StringFacetSection } from './StringFacetSection.tsx';
 
-const FACET_LABEL_MAP: Record<string, string> = {
-  rootCollection: 'Collection',
-  languages_with_code: 'Language',
-  countries: 'Country',
-  collector_name: 'Collector',
-  entity_type: 'Type',
-};
-
-const FACET_ORDER = ['entity_type', 'rootCollection', 'languages_with_code', 'countries', 'collector_name'];
+const NO_SELECTION: string[] = [];
+const NO_VALUES: FacetValue[] = [];
 
 const filtersEqual = (a: FacetFilters, b: FacetFilters): boolean => {
   const aKeys = Object.keys(a).filter((k) => (a[k]?.length ?? 0) > 0);
@@ -36,13 +31,28 @@ const filtersEqual = (a: FacetFilters, b: FacetFilters): boolean => {
 };
 
 type FacetPanelProps = {
-  facets?: Facets | undefined;
+  facets: DeclaredFacet[];
+  facetValues?: Facets | undefined;
+  knownValues: Facets;
   filters: FacetFilters;
   isFetching: boolean;
   onFiltersChange: (filters: FacetFilters) => void;
+  onValuesLoaded: (values: Facets) => void;
+  request: ShowMoreBaseRequest;
+  incompleteFacets?: string[] | undefined;
 };
 
-export const FacetPanel = ({ facets, filters, isFetching, onFiltersChange }: FacetPanelProps) => {
+export const FacetPanel = ({
+  facets,
+  facetValues,
+  knownValues,
+  filters,
+  isFetching,
+  onFiltersChange,
+  onValuesLoaded,
+  request,
+  incompleteFacets,
+}: FacetPanelProps) => {
   const [pendingFilters, setPendingFilters] = useState<FacetFilters>(filters);
 
   // Sync pending state when the applied filters change externally
@@ -54,20 +64,20 @@ export const FacetPanel = ({ facets, filters, isFetching, onFiltersChange }: Fac
   const hasActiveFilters = Object.values(filters).some((values) => values.length > 0);
   const hasPendingChanges = useMemo(() => !filtersEqual(pendingFilters, filters), [pendingFilters, filters]);
 
-  const handleToggle = useCallback((key: string, value: string) => {
+  const updateValues = (key: string, update: (values: string[]) => string[]) => {
     setPendingFilters((prev) => {
-      const current = prev[key] ?? [];
-      const updated = current.includes(value) ? current.filter((v) => v !== value) : [...current, value];
+      const values = update(prev[key] ?? NO_SELECTION);
+      const next = { ...prev, [key]: values };
 
-      const next = { ...prev, [key]: updated };
-
-      if (updated.length === 0) {
+      if (values.length === 0) {
         delete next[key];
       }
 
       return next;
     });
-  }, []);
+  };
+
+  const handleToggle = (key: string, value: string) => updateValues(key, (values) => toggleValue(values, value));
 
   const handleApply = () => {
     onFiltersChange(pendingFilters);
@@ -82,9 +92,9 @@ export const FacetPanel = ({ facets, filters, isFetching, onFiltersChange }: Fac
     onFiltersChange({});
   };
 
-  const orderedKeys = FACET_ORDER.filter((key) => (facets?.[key] && facets[key].length > 0) || (filters[key] && filters[key].length > 0));
+  const visibleFacets = facets.filter(({ key }) => (facetValues?.[key]?.length ?? 0) > 0 || (filters[key]?.length ?? 0) > 0);
 
-  if (!facets && !hasActiveFilters) {
+  if (!facetValues && !hasActiveFilters) {
     return null;
   }
 
@@ -112,15 +122,33 @@ export const FacetPanel = ({ facets, filters, isFetching, onFiltersChange }: Fac
 
       {applyResetButtons}
 
-      {orderedKeys.map((key) => (
-        <FacetCategorySection
-          key={key}
-          label={FACET_LABEL_MAP[key] ?? key}
-          buckets={facets?.[key] ?? []}
-          selectedValues={pendingFilters[key] ?? []}
-          onToggle={(value) => handleToggle(key, value)}
-        />
-      ))}
+      {visibleFacets.map((facet) => {
+        const values = facetValues?.[facet.key] ?? NO_VALUES;
+        const selected = pendingFilters[facet.key] ?? NO_SELECTION;
+
+        return facet.type === 'date' ? (
+          <DateFacetSection
+            key={facet.key}
+            label={facet.label}
+            values={values}
+            selectedYears={selected}
+            onChange={(update) => updateValues(facet.key, update)}
+          />
+        ) : (
+          <StringFacetSection
+            key={facet.key}
+            facetKey={facet.key}
+            label={facet.label}
+            values={values}
+            knownValues={knownValues[facet.key] ?? NO_VALUES}
+            selectedValues={selected}
+            onToggle={(value) => handleToggle(facet.key, value)}
+            onValuesLoaded={onValuesLoaded}
+            request={request}
+            fullListRequest={showMoreRequest(facet, incompleteFacets, request)}
+          />
+        );
+      })}
 
       {applyResetButtons}
     </div>

@@ -8,8 +8,8 @@ export const Header = () => {
   const routerState = useRouterState();
 
   // Extract search query from URL if on browser page
-  const searchParams = routerState.location.search;
-  const currentQuery = searchParams.q || '';
+  const { q } = routerState.location.search;
+  const currentQuery = typeof q === 'string' ? q : '';
 
   return (
     <header className="border-b">

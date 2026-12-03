@@ -1,4 +1,12 @@
-import type { Entity, PaginatedEntitiesResponse, PaginatedFilesResponse, RoCrateFile, SearchRequest, SearchResponse } from '#/shared/types/index.ts';
+import type {
+  Capabilities,
+  Entity,
+  PaginatedEntitiesResponse,
+  PaginatedFilesResponse,
+  RoCrateFile,
+  SearchRequest,
+  SearchResponse,
+} from '#/shared/types/index.ts';
 import { config } from './config.ts';
 
 const baseUrl = config.ROCRATE_API_BASE_URL;
@@ -121,4 +129,25 @@ export const search = async (request: SearchRequest, token?: string): Promise<Se
     body: request as unknown as Record<string, unknown>,
     token,
   });
+};
+
+const CAPABILITIES_TTL_MS = 5 * 60 * 1000;
+
+let cachedCapabilities: { promise: Promise<Capabilities>; fetchedAt: number } | undefined;
+
+// Caching the promise lets concurrent cold requests share one upstream call.
+export const getCapabilities = (): Promise<Capabilities> => {
+  if (cachedCapabilities && Date.now() - cachedCapabilities.fetchedAt < CAPABILITIES_TTL_MS) {
+    return cachedCapabilities.promise;
+  }
+
+  const entry = { promise: fetchFromApi<Capabilities>('/capabilities'), fetchedAt: Date.now() };
+  cachedCapabilities = entry;
+  entry.promise.catch(() => {
+    if (cachedCapabilities === entry) {
+      cachedCapabilities = undefined;
+    }
+  });
+
+  return entry.promise;
 };

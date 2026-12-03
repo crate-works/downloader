@@ -1,22 +1,17 @@
 import { X } from 'lucide-react';
 
-import type { FacetFilters } from '#/shared/types/search.ts';
-
-const FACET_LABEL_MAP: Record<string, string> = {
-  rootCollection: 'Collection',
-  languages_with_code: 'Language',
-  countries: 'Country',
-  collector_name: 'Collector',
-  entity_type: 'Type',
-};
+import { type DeclaredFacet, facetValueText } from '#/lib/searchModel.ts';
+import type { FacetFilters, Facets } from '#/shared/types/search.ts';
 
 type ActiveFilterBadgesProps = {
+  facets: DeclaredFacet[];
+  knownValues?: Facets | undefined;
   filters: FacetFilters;
   onFiltersChange: (filters: FacetFilters) => void;
 };
 
-export const ActiveFilterBadges = ({ filters, onFiltersChange }: ActiveFilterBadgesProps) => {
-  const entries = Object.entries(filters).flatMap(([key, values]) => values.map((value) => ({ key, value, label: FACET_LABEL_MAP[key] ?? key })));
+export const ActiveFilterBadges = ({ facets, knownValues, filters, onFiltersChange }: ActiveFilterBadgesProps) => {
+  const entries = facets.flatMap(({ key, label }) => (filters[key] ?? []).map((value) => ({ key, value, label })));
 
   if (entries.length === 0) {
     return null;
@@ -44,7 +39,7 @@ export const ActiveFilterBadges = ({ filters, onFiltersChange }: ActiveFilterBad
     <div className="flex flex-wrap items-center gap-2">
       {entries.map(({ key, value, label }) => (
         <span key={`${key}:${value}`} className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium">
-          {label}: {value}
+          {label}: {facetValueText(knownValues?.[key], value)}
           <button type="button" className="ml-0.5 rounded-full p-0.5 hover:bg-muted-foreground/20" onClick={() => handleRemove(key, value)}>
             <X className="size-3" />
           </button>

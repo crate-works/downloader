@@ -6,55 +6,7 @@ export type SortOption<T extends string> = { value: T; label: string };
 // Sequence-numbered identifiers and filenames (e.g. NT1-001-002, …-010, …-100)
 // are pervasive in the catalogue, so client-side name sorting uses numeric
 // collation: `2 < 10 < 100` rather than lexicographic `100 < 2`.
-const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
-
-// --- Search results (server-side) -------------------------------------------
-// The browser route stores a single combined key in the URL; we translate it
-// into the `sort`/`order` pair the search API expects. `relevance` means "let
-// the backend decide" (OpenSearch `_score`), i.e. send neither param. The only
-// fields the cross-index /search endpoint sorts on are `name`, `originatedOn`
-// (origination date), `createdAt` and `updatedAt` — see nabu
-// OniController::SEARCH_SORT_FIELDS.
-export type SearchSortField = 'id' | 'name' | 'originatedOn' | 'createdAt' | 'updatedAt';
-
-export type SearchSortKey =
-  | 'relevance'
-  | 'name-asc'
-  | 'name-desc'
-  | 'id-asc'
-  | 'id-desc'
-  | 'originatedOn-desc'
-  | 'originatedOn-asc'
-  | 'createdAt-desc'
-  | 'createdAt-asc'
-  | 'updatedAt-desc'
-  | 'updatedAt-asc';
-
-// Each option carries the API `sort`/`order` it maps to, so the translation is
-// data-driven (no string parsing). `relevance` omits both → `_score`.
-type SearchSortOption = SortOption<SearchSortKey> & ({ sort: SearchSortField; order: 'asc' | 'desc' } | { sort?: undefined; order?: undefined });
-
-export const SEARCH_SORT_OPTIONS: SearchSortOption[] = [
-  { value: 'relevance', label: 'Relevance' },
-  { value: 'name-asc', label: 'Name (A–Z)', sort: 'name', order: 'asc' },
-  { value: 'name-desc', label: 'Name (Z–A)', sort: 'name', order: 'desc' },
-  { value: 'id-asc', label: 'Identifier (A–Z)', sort: 'id', order: 'asc' },
-  { value: 'id-desc', label: 'Identifier (Z–A)', sort: 'id', order: 'desc' },
-  { value: 'originatedOn-desc', label: 'Origination date (newest)', sort: 'originatedOn', order: 'desc' },
-  { value: 'originatedOn-asc', label: 'Origination date (oldest)', sort: 'originatedOn', order: 'asc' },
-  { value: 'createdAt-desc', label: 'Date created (newest)', sort: 'createdAt', order: 'desc' },
-  { value: 'createdAt-asc', label: 'Date created (oldest)', sort: 'createdAt', order: 'asc' },
-  { value: 'updatedAt-desc', label: 'Date updated (newest)', sort: 'updatedAt', order: 'desc' },
-  { value: 'updatedAt-asc', label: 'Date updated (oldest)', sort: 'updatedAt', order: 'asc' },
-];
-
-export const DEFAULT_SEARCH_SORT: SearchSortKey = 'relevance';
-
-export const parseSearchSort = (key: SearchSortKey): { sort?: SearchSortField; order?: 'asc' | 'desc' } => {
-  const option = SEARCH_SORT_OPTIONS.find((o) => o.value === key);
-
-  return option?.sort ? { sort: option.sort, order: option.order } : {};
-};
+export const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
 // --- Items within a collection (client-side) --------------------------------
 export type ItemSortKey = 'name-asc' | 'name-desc';
