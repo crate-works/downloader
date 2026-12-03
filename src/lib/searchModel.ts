@@ -1,0 +1,52 @@
+import type { Capabilities, FacetFilters } from '#/shared/types/index.ts';
+
+export const RESERVED_PARAMS: readonly string[] = ['q', 'page', 'pageSize', 'sort', 'order'];
+
+const FACET_TYPES = ['string', 'boolean', 'date'] as const;
+
+type FacetType = (typeof FACET_TYPES)[number];
+
+export type DeclaredFacet = { key: string; label: string; type: FacetType };
+
+const isFacetType = (type: string | undefined): type is FacetType => FACET_TYPES.includes(type as FacetType);
+
+export const declaredFacets = (capabilities: Capabilities): DeclaredFacet[] =>
+  Object.entries(capabilities.search.facets).flatMap(([key, facet]) => {
+    const type = capabilities.search.filters[key]?.type;
+
+    if (!isFacetType(type) || RESERVED_PARAMS.includes(key)) {
+      return [];
+    }
+
+    return [{ key, label: facet.label ?? key, type }];
+  });
+
+// Date Filters are dropped until requests send them as year ranges.
+const filterableFacetKeys = (capabilities: Capabilities): string[] =>
+  declaredFacets(capabilities)
+    .filter((facet) => facet.type !== 'date')
+    .map((facet) => facet.key);
+
+const isScalar = (value: unknown): value is string | number | boolean => ['string', 'number', 'boolean'].includes(typeof value);
+
+const toValues = (param: unknown): string[] => {
+  const values = Array.isArray(param) ? param : [param];
+
+  return values.filter(isScalar).map(String);
+};
+
+export const filtersFromSearchParams = (capabilities: Capabilities, params: Record<string, unknown>): FacetFilters => {
+  const filters: FacetFilters = {};
+
+  for (const key of filterableFacetKeys(capabilities)) {
+    const values = toValues(params[key]);
+    if (values.length > 0) {
+      filters[key] = values;
+    }
+  }
+
+  return filters;
+};
+
+export const filtersToSearchParams = (capabilities: Capabilities, filters: FacetFilters): Record<string, string[]> =>
+  filtersFromSearchParams(capabilities, filters);

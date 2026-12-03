@@ -1,20 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { Button } from '#/components/ui/button.tsx';
+import type { DeclaredFacet } from '#/lib/searchModel.ts';
 import { cn } from '#/lib/utils.ts';
 import type { FacetFilters, Facets } from '#/shared/types/search.ts';
 
 import { FacetCategorySection } from './FacetCategorySection.tsx';
-
-const FACET_LABEL_MAP: Record<string, string> = {
-  rootCollection: 'Collection',
-  languages_with_code: 'Language',
-  countries: 'Country',
-  collector_name: 'Collector',
-  entity_type: 'Type',
-};
-
-const FACET_ORDER = ['entity_type', 'rootCollection', 'languages_with_code', 'countries', 'collector_name'];
 
 const filtersEqual = (a: FacetFilters, b: FacetFilters): boolean => {
   const aKeys = Object.keys(a).filter((k) => (a[k]?.length ?? 0) > 0);
@@ -36,13 +27,14 @@ const filtersEqual = (a: FacetFilters, b: FacetFilters): boolean => {
 };
 
 type FacetPanelProps = {
-  facets?: Facets | undefined;
+  facets: DeclaredFacet[];
+  buckets?: Facets | undefined;
   filters: FacetFilters;
   isFetching: boolean;
   onFiltersChange: (filters: FacetFilters) => void;
 };
 
-export const FacetPanel = ({ facets, filters, isFetching, onFiltersChange }: FacetPanelProps) => {
+export const FacetPanel = ({ facets, buckets, filters, isFetching, onFiltersChange }: FacetPanelProps) => {
   const [pendingFilters, setPendingFilters] = useState<FacetFilters>(filters);
 
   // Sync pending state when the applied filters change externally
@@ -82,9 +74,10 @@ export const FacetPanel = ({ facets, filters, isFetching, onFiltersChange }: Fac
     onFiltersChange({});
   };
 
-  const orderedKeys = FACET_ORDER.filter((key) => (facets?.[key] && facets[key].length > 0) || (filters[key] && filters[key].length > 0));
+  // Date Facets aren't rendered yet.
+  const visibleFacets = facets.filter(({ key, type }) => type !== 'date' && ((buckets?.[key]?.length ?? 0) > 0 || (filters[key]?.length ?? 0) > 0));
 
-  if (!facets && !hasActiveFilters) {
+  if (!buckets && !hasActiveFilters) {
     return null;
   }
 
@@ -112,11 +105,11 @@ export const FacetPanel = ({ facets, filters, isFetching, onFiltersChange }: Fac
 
       {applyResetButtons}
 
-      {orderedKeys.map((key) => (
+      {visibleFacets.map(({ key, label }) => (
         <FacetCategorySection
           key={key}
-          label={FACET_LABEL_MAP[key] ?? key}
-          buckets={facets?.[key] ?? []}
+          label={label}
+          buckets={buckets?.[key] ?? []}
           selectedValues={pendingFilters[key] ?? []}
           onToggle={(value) => handleToggle(key, value)}
         />

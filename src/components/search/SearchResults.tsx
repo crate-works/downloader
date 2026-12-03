@@ -12,6 +12,7 @@ import { Pagination } from '#/components/ui/pagination.tsx';
 import { usePagePrefetch } from '#/hooks/usePagePrefetch.ts';
 import { useRangeSelect } from '#/hooks/useRangeSelect.ts';
 import { useSearch } from '#/hooks/useSearch.ts';
+import type { DeclaredFacet } from '#/lib/searchModel.ts';
 import { parseSearchSort, SEARCH_SORT_OPTIONS, type SearchSortKey } from '#/lib/sort.ts';
 import { type Entity, isCollection, isEssence, isObject } from '#/shared/types/entity.ts';
 import type { FacetFilters } from '#/shared/types/search.ts';
@@ -22,6 +23,7 @@ type SearchResultsProps = {
   page: number;
   pageSize: number;
   sort: SearchSortKey;
+  facets: DeclaredFacet[];
   filters?: FacetFilters | undefined;
   onPageChange: (page: number) => void;
   onPageSizeChange: (size: number) => void;
@@ -29,7 +31,18 @@ type SearchResultsProps = {
   onFiltersChange: (filters: FacetFilters) => void;
 };
 
-export const SearchResults = ({ query, page, pageSize, sort, filters, onPageChange, onPageSizeChange, onSortChange, onFiltersChange }: SearchResultsProps) => {
+export const SearchResults = ({
+  query,
+  page,
+  pageSize,
+  sort,
+  facets,
+  filters,
+  onPageChange,
+  onPageSizeChange,
+  onSortChange,
+  onFiltersChange,
+}: SearchResultsProps) => {
   const offset = (page - 1) * pageSize;
 
   const { data, isLoading, isFetching, isError, error } = useSearch({
@@ -110,11 +123,11 @@ export const SearchResults = ({ query, page, pageSize, sort, filters, onPageChan
   return (
     <div className="flex gap-6">
       <aside className="hidden w-64 shrink-0 lg:block">
-        <FacetPanel facets={data?.facets} filters={activeFilters} isFetching={isFetching} onFiltersChange={onFiltersChange} />
+        <FacetPanel facets={facets} buckets={data?.facets} filters={activeFilters} isFetching={isFetching} onFiltersChange={onFiltersChange} />
       </aside>
 
       <div className="min-w-0 flex-1 space-y-4">
-        <ActiveFilterBadges filters={activeFilters} onFiltersChange={onFiltersChange} />
+        <ActiveFilterBadges facets={facets} filters={activeFilters} onFiltersChange={onFiltersChange} />
 
         {data && data.entities.length > 0 && <MimeTypeFilterBar prefetch={prefetch} />}
 

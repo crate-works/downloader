@@ -1,4 +1,12 @@
-import type { Entity, PaginatedEntitiesResponse, PaginatedFilesResponse, RoCrateFile, SearchRequest, SearchResponse } from '#/shared/types/index.ts';
+import type {
+  Capabilities,
+  Entity,
+  PaginatedEntitiesResponse,
+  PaginatedFilesResponse,
+  RoCrateFile,
+  SearchRequest,
+  SearchResponse,
+} from '#/shared/types/index.ts';
 import { config } from './config.ts';
 
 const baseUrl = config.ROCRATE_API_BASE_URL;
@@ -121,4 +129,19 @@ export const search = async (request: SearchRequest, token?: string): Promise<Se
     body: request as unknown as Record<string, unknown>,
     token,
   });
+};
+
+const CAPABILITIES_TTL_MS = 5 * 60 * 1000;
+
+let cachedCapabilities: { value: Capabilities; fetchedAt: number } | undefined;
+
+export const getCapabilities = async (): Promise<Capabilities> => {
+  if (cachedCapabilities && Date.now() - cachedCapabilities.fetchedAt < CAPABILITIES_TTL_MS) {
+    return cachedCapabilities.value;
+  }
+
+  const value = await fetchFromApi<Capabilities>('/capabilities');
+  cachedCapabilities = { value, fetchedAt: Date.now() };
+
+  return value;
 };

@@ -1,22 +1,16 @@
 import { X } from 'lucide-react';
 
+import type { DeclaredFacet } from '#/lib/searchModel.ts';
 import type { FacetFilters } from '#/shared/types/search.ts';
 
-const FACET_LABEL_MAP: Record<string, string> = {
-  rootCollection: 'Collection',
-  languages_with_code: 'Language',
-  countries: 'Country',
-  collector_name: 'Collector',
-  entity_type: 'Type',
-};
-
 type ActiveFilterBadgesProps = {
+  facets: DeclaredFacet[];
   filters: FacetFilters;
   onFiltersChange: (filters: FacetFilters) => void;
 };
 
-export const ActiveFilterBadges = ({ filters, onFiltersChange }: ActiveFilterBadgesProps) => {
-  const entries = Object.entries(filters).flatMap(([key, values]) => values.map((value) => ({ key, value, label: FACET_LABEL_MAP[key] ?? key })));
+export const ActiveFilterBadges = ({ facets, filters, onFiltersChange }: ActiveFilterBadgesProps) => {
+  const entries = facets.flatMap(({ key, label }) => (filters[key] ?? []).map((value) => ({ key, value, label })));
 
   if (entries.length === 0) {
     return null;
