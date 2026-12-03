@@ -53,4 +53,23 @@ describe('getCapabilities', () => {
     await getCapabilities();
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
+
+  it('shares one upstream call between concurrent cold requests', async () => {
+    const { getCapabilities } = await loadService();
+
+    const [first, second] = await Promise.all([getCapabilities(), getCapabilities()]);
+
+    expect(first).toEqual(capabilities);
+    expect(second).toEqual(capabilities);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('fetches again after a failed request', async () => {
+    const { getCapabilities } = await loadService();
+    fetchMock.mockImplementationOnce(async () => new Response('down', { status: 503 }));
+
+    await expect(getCapabilities()).rejects.toThrow('503');
+    expect(await getCapabilities()).toEqual(capabilities);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
 });

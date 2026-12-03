@@ -133,15 +133,21 @@ export const search = async (request: SearchRequest, token?: string): Promise<Se
 
 const CAPABILITIES_TTL_MS = 5 * 60 * 1000;
 
-let cachedCapabilities: { value: Capabilities; fetchedAt: number } | undefined;
+let cachedCapabilities: { promise: Promise<Capabilities>; fetchedAt: number } | undefined;
 
-export const getCapabilities = async (): Promise<Capabilities> => {
+// Caching the promise lets concurrent cold requests share one upstream call.
+export const getCapabilities = (): Promise<Capabilities> => {
   if (cachedCapabilities && Date.now() - cachedCapabilities.fetchedAt < CAPABILITIES_TTL_MS) {
-    return cachedCapabilities.value;
+    return cachedCapabilities.promise;
   }
 
-  const value = await fetchFromApi<Capabilities>('/capabilities');
-  cachedCapabilities = { value, fetchedAt: Date.now() };
+  const entry = { promise: fetchFromApi<Capabilities>('/capabilities'), fetchedAt: Date.now() };
+  cachedCapabilities = entry;
+  entry.promise.catch(() => {
+    if (cachedCapabilities === entry) {
+      cachedCapabilities = undefined;
+    }
+  });
 
-  return value;
+  return entry.promise;
 };

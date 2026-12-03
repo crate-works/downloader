@@ -10,6 +10,10 @@ export type DateRange = { gte?: string | undefined; lte?: string | undefined };
 
 export type RequestFilters = Record<string, string[] | DateRange[]>;
 
+export const SORT_ORDERS = ['asc', 'desc'] as const;
+
+export type SortOrder = (typeof SORT_ORDERS)[number];
+
 export type SearchRequest = {
   searchType: 'basic' | 'advanced';
   query: string;
@@ -17,7 +21,7 @@ export type SearchRequest = {
   limit?: number | undefined;
   offset?: number | undefined;
   sort?: string | undefined;
-  order?: 'asc' | 'desc' | undefined;
+  order?: SortOrder | undefined;
   facetSize?: Record<string, number> | undefined;
 };
 
