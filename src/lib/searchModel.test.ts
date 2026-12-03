@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Capabilities } from '#/shared/types/index.ts';
-import { declaredFacets, filtersFromSearchParams, filtersToSearchParams } from './searchModel.ts';
+import { declaredFacets, facetValueDisplay, facetValueText, filtersFromSearchParams, filtersToSearchParams } from './searchModel.ts';
 
 const capabilities = (facets: Capabilities['search']['facets'], filters: Capabilities['search']['filters']): Capabilities => ({
   sorts: {},
@@ -85,5 +85,81 @@ describe('URL search params and Filters', () => {
     const withDate = capabilities({ originatedOn: {} }, { originatedOn: { type: 'date' } });
 
     expect(filtersFromSearchParams(withDate, { originatedOn: ['1965'] })).toEqual({});
+  });
+});
+
+describe('facetValueDisplay', () => {
+  it('shows the label, or the name when there is no label', () => {
+    const values = facetValueDisplay(
+      [
+        { name: 'iso639-3:bis', count: 4, label: 'Bislama (bis) · ISO 639-3' },
+        { name: 'English', count: 2 },
+      ],
+      [],
+    );
+
+    expect(values).toEqual([
+      { name: 'iso639-3:bis', count: 4, text: 'Bislama (bis) · ISO 639-3' },
+      { name: 'English', count: 2, text: 'English' },
+    ]);
+  });
+
+  it('orders values alphabetically by shown text, ignoring case', () => {
+    const values = facetValueDisplay(
+      [
+        { name: 'a', count: 1, label: 'zebra' },
+        { name: 'z', count: 1, label: 'Apple' },
+        { name: 'mango', count: 1 },
+      ],
+      [],
+    );
+
+    expect(values.map((value) => value.text)).toEqual(['Apple', 'mango', 'zebra']);
+  });
+
+  it('lists selected values first, each group alphabetical', () => {
+    const values = facetValueDisplay(
+      [
+        { name: 'a', count: 1, label: 'Apple' },
+        { name: 'b', count: 1, label: 'Banana' },
+        { name: 'c', count: 1, label: 'Cherry' },
+        { name: 'd', count: 1, label: 'Date' },
+      ],
+      ['d', 'b'],
+    );
+
+    expect(values.map((value) => value.name)).toEqual(['b', 'd', 'a', 'c']);
+  });
+
+  it('keeps a selected value missing from the response with count 0, shown by its name', () => {
+    const values = facetValueDisplay([{ name: 'a', count: 3, label: 'Apple' }], ['https://example.org/AA1']);
+
+    expect(values).toEqual([
+      { name: 'https://example.org/AA1', count: 0, text: 'https://example.org/AA1' },
+      { name: 'a', count: 3, text: 'Apple' },
+    ]);
+  });
+
+  it('identifies values by name even when labels repeat', () => {
+    const values = facetValueDisplay(
+      [
+        { name: 'x1', count: 1, label: 'Same' },
+        { name: 'x2', count: 1, label: 'Same' },
+      ],
+      ['x2'],
+    );
+
+    expect(values.map((value) => value.name)).toEqual(['x2', 'x1']);
+  });
+});
+
+describe('facetValueText', () => {
+  it('uses the matching value label', () => {
+    expect(facetValueText([{ name: 'iso639-3:bis', count: 1, label: 'Bislama' }], 'iso639-3:bis')).toBe('Bislama');
+  });
+
+  it('falls back to the name when the value is unlabelled or absent', () => {
+    expect(facetValueText([{ name: 'English', count: 1 }], 'English')).toBe('English');
+    expect(facetValueText(undefined, 'iso639-3:bis')).toBe('iso639-3:bis');
   });
 });

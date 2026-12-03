@@ -1,4 +1,4 @@
-import type { Capabilities, FacetFilters } from '#/shared/types/index.ts';
+import type { Capabilities, FacetBucket, FacetFilters } from '#/shared/types/index.ts';
 
 export const RESERVED_PARAMS: readonly string[] = ['q', 'page', 'pageSize', 'sort', 'order'];
 
@@ -50,3 +50,19 @@ export const filtersFromSearchParams = (capabilities: Capabilities, params: Reco
 
 export const filtersToSearchParams = (capabilities: Capabilities, filters: FacetFilters): Record<string, string[]> =>
   filtersFromSearchParams(capabilities, filters);
+
+export type FacetValue = { name: string; count: number; text: string };
+
+const compareText = (a: FacetValue, b: FacetValue) => a.text.localeCompare(b.text, undefined, { sensitivity: 'base' });
+
+export const facetValueDisplay = (buckets: FacetBucket[], selected: string[]): FacetValue[] => {
+  const missing = selected.filter((name) => !buckets.some((bucket) => bucket.name === name)).map((name) => ({ name, count: 0, text: name }));
+  const values = [...buckets.map(({ name, count, label }) => ({ name, count, text: label ?? name })), ...missing];
+
+  return [
+    ...values.filter(({ name }) => selected.includes(name)).sort(compareText),
+    ...values.filter(({ name }) => !selected.includes(name)).sort(compareText),
+  ];
+};
+
+export const facetValueText = (buckets: FacetBucket[] | undefined, name: string): string => buckets?.find((bucket) => bucket.name === name)?.label ?? name;

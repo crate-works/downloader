@@ -3,11 +3,10 @@ import { useMemo, useState } from 'react';
 
 import { Checkbox } from '#/components/ui/checkbox.tsx';
 import { Input } from '#/components/ui/input.tsx';
+import { facetValueDisplay } from '#/lib/searchModel.ts';
 import type { FacetBucket } from '#/shared/types/search.ts';
 
 const INITIAL_VISIBLE = 5;
-
-const compareNames = (a: FacetBucket, b: FacetBucket) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
 
 type FacetCategorySectionProps = {
   label: string;
@@ -21,46 +20,23 @@ export const FacetCategorySection = ({ label, buckets, selectedValues, onToggle 
   const [isShowingAll, setIsShowingAll] = useState(false);
   const [searchText, setSearchText] = useState('');
 
-  const sortedBuckets = useMemo(() => {
-    const selected: FacetBucket[] = [];
-    const unselected: FacetBucket[] = [];
+  const sortedValues = useMemo(() => facetValueDisplay(buckets, selectedValues), [buckets, selectedValues]);
 
-    for (const bucket of buckets) {
-      if (selectedValues.includes(bucket.name)) {
-        selected.push(bucket);
-      } else {
-        unselected.push(bucket);
-      }
-    }
-
-    // Add selected values that disappeared from API response with count 0
-    for (const value of selectedValues) {
-      if (!buckets.some((b) => b.name === value)) {
-        selected.push({ name: value, count: 0 });
-      }
-    }
-
-    selected.sort(compareNames);
-    unselected.sort(compareNames);
-
-    return [...selected, ...unselected];
-  }, [buckets, selectedValues]);
-
-  const hasSearch = sortedBuckets.length > INITIAL_VISIBLE;
+  const hasSearch = sortedValues.length > INITIAL_VISIBLE;
   const isSearching = searchText.length > 0;
 
-  const filteredBuckets = useMemo(() => {
+  const filteredValues = useMemo(() => {
     if (!isSearching) {
-      return sortedBuckets;
+      return sortedValues;
     }
 
     const needle = searchText.toLowerCase();
 
-    return sortedBuckets.filter((bucket) => bucket.name.toLowerCase().includes(needle));
-  }, [sortedBuckets, searchText, isSearching]);
+    return sortedValues.filter((value) => value.text.toLowerCase().includes(needle));
+  }, [sortedValues, searchText, isSearching]);
 
-  const visibleBuckets = isSearching || isShowingAll ? filteredBuckets : filteredBuckets.slice(0, INITIAL_VISIBLE);
-  const hiddenCount = filteredBuckets.length - INITIAL_VISIBLE;
+  const visibleValues = isSearching || isShowingAll ? filteredValues : filteredValues.slice(0, INITIAL_VISIBLE);
+  const hiddenCount = filteredValues.length - INITIAL_VISIBLE;
 
   return (
     <div className="border-b border-border pb-3">
@@ -87,15 +63,15 @@ export const FacetCategorySection = ({ label, buckets, selectedValues, onToggle 
             </div>
           )}
 
-          {visibleBuckets.map((bucket) => {
-            const isChecked = selectedValues.includes(bucket.name);
-            const id = `facet-${label}-${bucket.name}`;
+          {visibleValues.map((value) => {
+            const isChecked = selectedValues.includes(value.name);
+            const id = `facet-${label}-${value.name}`;
 
             return (
-              <label key={bucket.name} htmlFor={id} className="flex cursor-pointer items-center gap-2 rounded px-1 py-0.5 text-sm hover:bg-muted/50">
-                <Checkbox id={id} checked={isChecked} onCheckedChange={() => onToggle(bucket.name)} />
-                <span className="flex-1 truncate">{bucket.name}</span>
-                <span className="text-xs text-muted-foreground">{bucket.count}</span>
+              <label key={value.name} htmlFor={id} className="flex cursor-pointer items-center gap-2 rounded px-1 py-0.5 text-sm hover:bg-muted/50">
+                <Checkbox id={id} checked={isChecked} onCheckedChange={() => onToggle(value.name)} />
+                <span className="flex-1 truncate">{value.text}</span>
+                <span className="text-xs text-muted-foreground">{value.count}</span>
               </label>
             );
           })}
@@ -106,7 +82,7 @@ export const FacetCategorySection = ({ label, buckets, selectedValues, onToggle 
             </button>
           )}
 
-          {isSearching && filteredBuckets.length === 0 && <p className="px-1 text-xs text-muted-foreground">No matches</p>}
+          {isSearching && filteredValues.length === 0 && <p className="px-1 text-xs text-muted-foreground">No matches</p>}
         </div>
       )}
     </div>

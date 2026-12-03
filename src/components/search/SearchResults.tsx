@@ -127,7 +127,7 @@ export const SearchResults = ({
       </aside>
 
       <div className="min-w-0 flex-1 space-y-4">
-        <ActiveFilterBadges facets={facets} filters={activeFilters} onFiltersChange={onFiltersChange} />
+        <ActiveFilterBadges facets={facets} buckets={data?.facets} filters={activeFilters} onFiltersChange={onFiltersChange} />
 
         {data && data.entities.length > 0 && <MimeTypeFilterBar prefetch={prefetch} />}
 
