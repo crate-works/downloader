@@ -1,0 +1,22 @@
+# Downloader
+
+A web app for finding and downloading Entities from an archive through its RO-Crate API.
+
+## Search
+
+**Capabilities**:
+What an archive's API declares it supports, including its Facets and Sorts.
+
+**Facet**:
+A field the search results can be narrowed by, with the label the archive gives it.
+_Avoid_: aggregation, category
+
+**Facet value**:
+One value of a Facet in a search response. Its name is what a Filter sends; its label, when it has one, is what users see.
+_Avoid_: bucket
+
+**Filter**:
+A set of selected Facet values that narrows a search.
+
+**Sort**:
+A field the archive can order search results by, ascending or descending, besides relevance.
