@@ -1,3 +1,13 @@
+## [1.17.0](https://github.com/crate-works/downloader/compare/v1.16.0...v1.17.0) (2026-12-03)
+
+### Features
+
+* offer the sorts the archive declares in its capabilities ([#25](https://github.com/crate-works/downloader/issues/25)) ([fcfb96e](https://github.com/crate-works/downloader/commit/fcfb96e54cf644625bf61ff8efc3d24b9e9523cd))
+* show date facets as decades and years ([#26](https://github.com/crate-works/downloader/issues/26)) ([6b9a329](https://github.com/crate-works/downloader/commit/6b9a329c02bbcba7b9a37a3d98cbf527add1f22b))
+* show facet value labels ([#24](https://github.com/crate-works/downloader/issues/24)) ([0e2d9c9](https://github.com/crate-works/downloader/commit/0e2d9c929861569c87f8b774143308a6c4457f2b))
+* show more values for facets the archive cut short ([#27](https://github.com/crate-works/downloader/issues/27)) ([59917a5](https://github.com/crate-works/downloader/commit/59917a521b370a42d3fbd41038470a376f31a00e))
+* show the facets the archive declares in its capabilities ([#23](https://github.com/crate-works/downloader/issues/23)) ([19aa726](https://github.com/crate-works/downloader/commit/19aa72669171b6c5597284fc9d0db520b9db1d1f))
+
 ## [1.16.0](https://github.com/crate-works/downloader/compare/v1.15.2...v1.16.0) (2026-11-26)
 
 ### Features
