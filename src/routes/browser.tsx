@@ -3,7 +3,7 @@ import { useMemo } from 'react';
 import { z } from 'zod';
 import { SelectionSummary } from '#/components/browser/SelectionSummary.tsx';
 import { SearchResults } from '#/components/search/SearchResults.tsx';
-import { declaredFacets, declaredFilters, declaredSorts, type SortState, sortFromSearchParams, sortParams } from '#/lib/searchModel.ts';
+import { declaredFacets, declaredFilters, declaredSorts, type SortState, sortFromSearchParams, sortSearchParams } from '#/lib/searchModel.ts';
 import { getAuthStatus } from '#/server/functions/auth.ts';
 import { getCapabilities } from '#/server/functions/capabilities.ts';
 import { DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS } from '#/shared/constants.ts';
@@ -68,7 +68,7 @@ function BrowserPage() {
       q: activeQuery || undefined,
       page: overrides.page ?? page,
       pageSize: overrides.pageSize ?? pageSize,
-      ...sortParams(overrides.sort ?? sort),
+      ...sortSearchParams(overrides.sort ?? sort),
     };
   };
 

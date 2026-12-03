@@ -1,12 +1,12 @@
 import { Loader2, Search } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { Checkbox } from '#/components/ui/checkbox.tsx';
 import { Input } from '#/components/ui/input.tsx';
 import type { SearchInput } from '#/hooks/queries.ts';
 import { useFacetShowMore } from '#/hooks/useFacetShowMore.ts';
-import { facetValueDisplay, showMoreButton } from '#/lib/searchModel.ts';
-import type { FacetValue } from '#/shared/types/search.ts';
+import { facetValueDisplay, type ShowMoreBaseRequest, showMoreButton } from '#/lib/searchModel.ts';
+import type { Facets, FacetValue } from '#/shared/types/search.ts';
 
 import { FacetSection } from './FacetSection.tsx';
 
@@ -16,23 +16,52 @@ type StringFacetSectionProps = {
   facetKey: string;
   label: string;
   values: FacetValue[];
+  knownValues: FacetValue[];
   selectedValues: string[];
   onToggle: (value: string) => void;
+  onValuesLoaded: (values: Facets) => void;
+  request: ShowMoreBaseRequest;
   fullListRequest?: SearchInput | undefined;
 };
 
-export const StringFacetSection = ({ facetKey, label, values, selectedValues, onToggle, fullListRequest }: StringFacetSectionProps) => {
+export const StringFacetSection = ({
+  facetKey,
+  label,
+  values,
+  knownValues,
+  selectedValues,
+  onToggle,
+  onValuesLoaded,
+  request,
+  fullListRequest,
+}: StringFacetSectionProps) => {
   const [isExpanded, setIsExpanded] = useState(true);
   // 'loaded' reveals every loaded value; 'all' also loads the rest from the archive.
   const [showing, setShowing] = useState<'some' | 'loaded' | 'all'>('some');
   const [searchText, setSearchText] = useState('');
 
+  const requestKey = JSON.stringify(request);
+  const [shownRequestKey, setShownRequestKey] = useState(requestKey);
+  if (requestKey !== shownRequestKey) {
+    setShownRequestKey(requestKey);
+    setShowing('some');
+  }
+
   const isSearching = searchText.length > 0;
   const fullList = useFacetShowMore(fullListRequest, facetKey, isExpanded && (showing === 'all' || isSearching));
-  const canLoadMore = fullListRequest !== undefined && fullList.data === undefined && !fullList.isError;
+  const canLoadMore = fullListRequest !== undefined && fullList.isPending;
   const isLoadingAll = canLoadMore && fullList.isFetching;
 
-  const sortedValues = useMemo(() => facetValueDisplay(fullList.data ?? values, selectedValues), [fullList.data, values, selectedValues]);
+  useEffect(() => {
+    if (fullList.data) {
+      onValuesLoaded({ [facetKey]: fullList.data });
+    }
+  }, [fullList.data, facetKey, onValuesLoaded]);
+
+  const sortedValues = useMemo(
+    () => facetValueDisplay(fullList.data ?? values, selectedValues, knownValues),
+    [fullList.data, values, selectedValues, knownValues],
+  );
 
   const filteredValues = useMemo(() => {
     if (!isSearching) {
@@ -63,7 +92,7 @@ export const StringFacetSection = ({ facetKey, label, values, selectedValues, on
 
   return (
     <FacetSection label={label} isExpanded={isExpanded} onExpandedChange={setIsExpanded}>
-      {sortedValues.length > INITIAL_VISIBLE && (
+      {(sortedValues.length > INITIAL_VISIBLE || fullListRequest !== undefined || isSearching) && (
         <div className="relative mb-1">
           <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input

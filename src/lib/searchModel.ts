@@ -1,5 +1,5 @@
 import { collator, type SortOption } from '#/lib/sort.ts';
-import type { Capabilities, DateRange, FacetFilters, FacetValue, RequestFilters, SearchRequest, SortOrder } from '#/shared/types/index.ts';
+import type { Capabilities, DateRange, FacetFilters, Facets, FacetValue, RequestFilters, SearchRequest, SortOrder } from '#/shared/types/index.ts';
 
 const RESERVED_PARAMS: readonly string[] = ['q', 'page', 'pageSize', 'sort', 'order'];
 
@@ -51,18 +51,39 @@ export const declaredFilters = (facets: DeclaredFacet[], params: Record<string, 
 
 export const toggleValue = (values: string[], value: string): string[] => (values.includes(value) ? values.filter((v) => v !== value) : [...values, value]);
 
-const withMissingSelected = (values: FacetValue[], selected: string[]): FacetValue[] => {
+// Labels for selected values a later response leaves out.
+export const rememberFacetValues = (known: Facets, seen: Facets | undefined): Facets => {
+  let remembered = known;
+
+  for (const [key, values] of Object.entries(seen ?? {})) {
+    const knownValues = remembered[key] ?? [];
+    const labels = new Map(knownValues.map(({ name, label }) => [name, label]));
+    const changed = values.filter(({ name, label }) => !labels.has(name) || labels.get(name) !== label);
+
+    if (changed.length > 0) {
+      const changedNames = new Set(changed.map(({ name }) => name));
+      remembered = { ...remembered, [key]: [...knownValues.filter(({ name }) => !changedNames.has(name)), ...changed] };
+    }
+  }
+
+  return remembered;
+};
+
+const withMissingSelected = (values: FacetValue[], selected: string[], known: FacetValue[] = []): FacetValue[] => {
   const names = new Set(values.map(({ name }) => name));
 
-  return [...values, ...selected.filter((name) => !names.has(name)).map((name) => ({ name, count: 0 }))];
+  return [
+    ...values,
+    ...selected.filter((name) => !names.has(name)).map((name) => ({ name, count: 0, label: known.find((value) => value.name === name)?.label })),
+  ];
 };
 
 type FacetValueRow = { name: string; count: number; text: string; searchText: string };
 
 const compareText = (a: FacetValueRow, b: FacetValueRow) => collator.compare(a.text, b.text);
 
-export const facetValueDisplay = (values: FacetValue[], selected: string[]): FacetValueRow[] => {
-  const rows = withMissingSelected(values, selected).map(({ name, count, label }) => {
+export const facetValueDisplay = (values: FacetValue[], selected: string[], known?: FacetValue[]): FacetValueRow[] => {
+  const rows = withMissingSelected(values, selected, known).map(({ name, count, label }) => {
     const text = label ?? name;
 
     return { name, count, text, searchText: text.toLowerCase() };
@@ -121,7 +142,13 @@ export const sortFromSearchParams = (capabilities: Capabilities, params: Record<
   };
 };
 
-export const sortParams = ({ sort, order }: SortState): { sort?: string; order?: SortOrder } => (sort === RELEVANCE ? {} : { sort, order });
+// Relevance has no direction, but the URL keeps it so the next Sort picked uses it.
+export const sortSearchParams = ({ sort, order }: SortState): { sort?: string; order?: SortOrder } => ({
+  ...(sort === RELEVANCE ? {} : { sort }),
+  ...(order === 'desc' ? { order } : {}),
+});
+
+export const sortRequest = ({ sort, order }: SortState): { sort?: string; order?: SortOrder } => (sort === RELEVANCE ? {} : { sort, order });
 
 export const yearToRange = (year: string): DateRange => ({ gte: `${year}-01-01`, lte: `${year}-12-31` });
 
@@ -163,7 +190,7 @@ export const groupByDecade = (values: FacetValue[], selected: string[]): Decade[
 export const toggleDecade = (selected: string[], decade: Decade): string[] => {
   const decadeYears = decade.years.map(({ name }) => name);
 
-  return decade.selection === 'all'
+  return decadeYears.every((year) => selected.includes(year))
     ? selected.filter((year) => !decadeYears.includes(year))
     : [...selected, ...decadeYears.filter((year) => !selected.includes(year))];
 };

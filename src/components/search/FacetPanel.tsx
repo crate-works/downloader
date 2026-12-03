@@ -33,14 +33,26 @@ const filtersEqual = (a: FacetFilters, b: FacetFilters): boolean => {
 type FacetPanelProps = {
   facets: DeclaredFacet[];
   facetValues?: Facets | undefined;
+  knownValues: Facets;
   filters: FacetFilters;
   isFetching: boolean;
   onFiltersChange: (filters: FacetFilters) => void;
+  onValuesLoaded: (values: Facets) => void;
   request: ShowMoreBaseRequest;
   incompleteFacets?: string[] | undefined;
 };
 
-export const FacetPanel = ({ facets, facetValues, filters, isFetching, onFiltersChange, request, incompleteFacets }: FacetPanelProps) => {
+export const FacetPanel = ({
+  facets,
+  facetValues,
+  knownValues,
+  filters,
+  isFetching,
+  onFiltersChange,
+  onValuesLoaded,
+  request,
+  incompleteFacets,
+}: FacetPanelProps) => {
   const [pendingFilters, setPendingFilters] = useState<FacetFilters>(filters);
 
   // Sync pending state when the applied filters change externally
@@ -52,8 +64,9 @@ export const FacetPanel = ({ facets, facetValues, filters, isFetching, onFilters
   const hasActiveFilters = Object.values(filters).some((values) => values.length > 0);
   const hasPendingChanges = useMemo(() => !filtersEqual(pendingFilters, filters), [pendingFilters, filters]);
 
-  const setValues = (key: string, values: string[]) => {
+  const updateValues = (key: string, update: (values: string[]) => string[]) => {
     setPendingFilters((prev) => {
+      const values = update(prev[key] ?? NO_SELECTION);
       const next = { ...prev, [key]: values };
 
       if (values.length === 0) {
@@ -64,7 +77,7 @@ export const FacetPanel = ({ facets, facetValues, filters, isFetching, onFilters
     });
   };
 
-  const handleToggle = (key: string, value: string) => setValues(key, toggleValue(pendingFilters[key] ?? NO_SELECTION, value));
+  const handleToggle = (key: string, value: string) => updateValues(key, (values) => toggleValue(values, value));
 
   const handleApply = () => {
     onFiltersChange(pendingFilters);
@@ -114,15 +127,24 @@ export const FacetPanel = ({ facets, facetValues, filters, isFetching, onFilters
         const selected = pendingFilters[facet.key] ?? NO_SELECTION;
 
         return facet.type === 'date' ? (
-          <DateFacetSection key={facet.key} label={facet.label} values={values} selectedYears={selected} onChange={(years) => setValues(facet.key, years)} />
+          <DateFacetSection
+            key={facet.key}
+            label={facet.label}
+            values={values}
+            selectedYears={selected}
+            onChange={(update) => updateValues(facet.key, update)}
+          />
         ) : (
           <StringFacetSection
             key={facet.key}
             facetKey={facet.key}
             label={facet.label}
             values={values}
+            knownValues={knownValues[facet.key] ?? NO_VALUES}
             selectedValues={selected}
             onToggle={(value) => handleToggle(facet.key, value)}
+            onValuesLoaded={onValuesLoaded}
+            request={request}
             fullListRequest={showMoreRequest(facet, incompleteFacets, request)}
           />
         );

@@ -5,12 +5,12 @@ import type { FacetFilters, Facets } from '#/shared/types/search.ts';
 
 type ActiveFilterBadgesProps = {
   facets: DeclaredFacet[];
-  facetValues?: Facets | undefined;
+  knownValues?: Facets | undefined;
   filters: FacetFilters;
   onFiltersChange: (filters: FacetFilters) => void;
 };
 
-export const ActiveFilterBadges = ({ facets, facetValues, filters, onFiltersChange }: ActiveFilterBadgesProps) => {
+export const ActiveFilterBadges = ({ facets, knownValues, filters, onFiltersChange }: ActiveFilterBadgesProps) => {
   const entries = facets.flatMap(({ key, label }) => (filters[key] ?? []).map((value) => ({ key, value, label })));
 
   if (entries.length === 0) {
@@ -39,7 +39,7 @@ export const ActiveFilterBadges = ({ facets, facetValues, filters, onFiltersChan
     <div className="flex flex-wrap items-center gap-2">
       {entries.map(({ key, value, label }) => (
         <span key={`${key}:${value}`} className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium">
-          {label}: {facetValueText(facetValues?.[key], value)}
+          {label}: {facetValueText(knownValues?.[key], value)}
           <button type="button" className="ml-0.5 rounded-full p-0.5 hover:bg-muted-foreground/20" onClick={() => handleRemove(key, value)}>
             <X className="size-3" />
           </button>

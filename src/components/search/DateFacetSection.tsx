@@ -11,7 +11,7 @@ type DateFacetSectionProps = {
   label: string;
   values: FacetValue[];
   selectedYears: string[];
-  onChange: (years: string[]) => void;
+  onChange: (update: (years: string[]) => string[]) => void;
 };
 
 export const DateFacetSection = ({ label, values, selectedYears, onChange }: DateFacetSectionProps) => {
@@ -35,7 +35,7 @@ export const DateFacetSection = ({ label, values, selectedYears, onChange }: Dat
   };
 
   const handleDecadeToggle = (decade: Decade) => {
-    onChange(toggleDecade(selectedYears, decade));
+    onChange((years) => toggleDecade(years, decade));
 
     if (decade.selection !== 'all') {
       setExpandedDecades((prev) => new Set(prev).add(decade.name));
@@ -69,7 +69,7 @@ export const DateFacetSection = ({ label, values, selectedYears, onChange }: Dat
 
                 return (
                   <label key={year.name} htmlFor={id} className="ml-6 flex cursor-pointer items-center gap-2 rounded px-1 py-0.5 text-sm hover:bg-muted/50">
-                    <Checkbox id={id} checked={selectedYears.includes(year.name)} onCheckedChange={() => onChange(toggleValue(selectedYears, year.name))} />
+                    <Checkbox id={id} checked={selectedYears.includes(year.name)} onCheckedChange={() => onChange((years) => toggleValue(years, year.name))} />
                     <span className="flex-1">{year.name}</span>
                     <span className="text-xs text-muted-foreground">{year.count}</span>
                   </label>

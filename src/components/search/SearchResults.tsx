@@ -9,14 +9,17 @@ import { FacetPanel } from '#/components/search/FacetPanel.tsx';
 import { PageSizePicker } from '#/components/search/PageSizePicker.tsx';
 import { SearchSortControl } from '#/components/search/SearchSortControl.tsx';
 import { Pagination } from '#/components/ui/pagination.tsx';
+import { useKnownFacetValues } from '#/hooks/useKnownFacetValues.ts';
 import { usePagePrefetch } from '#/hooks/usePagePrefetch.ts';
 import { useRangeSelect } from '#/hooks/useRangeSelect.ts';
 import { useSearch } from '#/hooks/useSearch.ts';
-import { type DeclaredFacet, type SortState, sortParams, toRequestFilters } from '#/lib/searchModel.ts';
+import { type DeclaredFacet, type SortState, sortRequest, toRequestFilters } from '#/lib/searchModel.ts';
 import type { SortOption } from '#/lib/sort.ts';
 import { type Entity, isCollection, isEssence, isObject } from '#/shared/types/entity.ts';
 import type { FacetFilters } from '#/shared/types/search.ts';
 import { useSelectionStore } from '#/store/selectionStore.ts';
+
+const NO_FILTERS: FacetFilters = {};
 
 type SearchResultsProps = {
   query: string;
@@ -48,15 +51,16 @@ export const SearchResults = ({
   const offset = (page - 1) * pageSize;
   const requestFilters = useMemo(() => filters && toRequestFilters(facets, filters), [facets, filters]);
 
-  const { data, isLoading, isFetching, isError, error } = useSearch({
+  const { data, isPlaceholderData, isLoading, isFetching, isError, error } = useSearch({
     query,
     filters: requestFilters,
     limit: pageSize,
     offset,
-    ...sortParams(sort),
+    ...sortRequest(sort),
   });
 
-  const activeFilters = filters ?? {};
+  const activeFilters = filters ?? NO_FILTERS;
+  const { known: knownValues, remember: rememberValues } = useKnownFacetValues(data?.facets);
 
   const facetRequest = useMemo(() => ({ query, filters: requestFilters }), [query, requestFilters]);
   const totalPages = data ? Math.ceil(data.total / pageSize) : 0;
@@ -131,16 +135,18 @@ export const SearchResults = ({
         <FacetPanel
           facets={facets}
           facetValues={data?.facets}
+          knownValues={knownValues}
           filters={activeFilters}
           isFetching={isFetching}
           onFiltersChange={onFiltersChange}
+          onValuesLoaded={rememberValues}
           request={facetRequest}
-          incompleteFacets={data?.incompleteFacets}
+          incompleteFacets={isPlaceholderData ? undefined : data?.incompleteFacets}
         />
       </aside>
 
       <div className="min-w-0 flex-1 space-y-4">
-        <ActiveFilterBadges facets={facets} facetValues={data?.facets} filters={activeFilters} onFiltersChange={onFiltersChange} />
+        <ActiveFilterBadges facets={facets} knownValues={knownValues} filters={activeFilters} onFiltersChange={onFiltersChange} />
 
         {data && data.entities.length > 0 && <MimeTypeFilterBar prefetch={prefetch} />}
 

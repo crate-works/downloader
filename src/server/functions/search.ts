@@ -24,9 +24,9 @@ export const searchEntities = createServerFn({ method: 'POST' })
     const { filters, ...rest } = data;
     const request: SearchRequest = {
       searchType: 'basic',
-      limit: 50,
-      offset: 0,
       ...rest,
+      limit: rest.limit ?? 50,
+      offset: rest.offset ?? 0,
       ...(filters && Object.keys(filters).length > 0 ? { filters } : {}),
     };
 

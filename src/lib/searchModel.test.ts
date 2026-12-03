@@ -9,10 +9,12 @@ import {
   facetValueDisplay,
   facetValueText,
   groupByDecade,
+  rememberFacetValues,
   showMoreButton,
   showMoreRequest,
   sortFromSearchParams,
-  sortParams,
+  sortRequest,
+  sortSearchParams,
   toggleDecade,
   toggleValue,
   toRequestFilters,
@@ -200,6 +202,16 @@ describe('facetValueDisplay', () => {
     expect(values.map((value) => value.name)).toEqual(['b', 'd', 'a', 'c']);
   });
 
+  it('shows a selected value missing from the response by a label seen earlier, still at count 0', () => {
+    const known = [{ name: 'https://example.org/AA1', count: 7, label: 'AA1 - Songs' }];
+    const values = facetValueDisplay([{ name: 'a', count: 3, label: 'Apple' }], ['https://example.org/AA1'], known);
+
+    expect(values.map(({ name, count, text }) => ({ name, count, text }))).toEqual([
+      { name: 'https://example.org/AA1', count: 0, text: 'AA1 - Songs' },
+      { name: 'a', count: 3, text: 'Apple' },
+    ]);
+  });
+
   it('keeps a selected value missing from the response with count 0, shown by its name', () => {
     const values = facetValueDisplay([{ name: 'a', count: 3, label: 'Apple' }], ['https://example.org/AA1']);
 
@@ -219,6 +231,47 @@ describe('facetValueDisplay', () => {
     );
 
     expect(values.map((value) => value.name)).toEqual(['x2', 'x1']);
+  });
+});
+
+describe('rememberFacetValues', () => {
+  it('remembers values from each response, keeping earlier ones and taking newer labels', () => {
+    const first = rememberFacetValues({}, { inLanguage: [{ name: 'bis', count: 4, label: 'Bislama' }] });
+    const second = rememberFacetValues(first, {
+      inLanguage: [
+        { name: 'eng', count: 2, label: 'English' },
+        { name: 'bis', count: 1, label: 'Bislama (bis)' },
+      ],
+      countries: [{ name: 'VU', count: 3, label: 'Vanuatu' }],
+    });
+
+    const { inLanguage, countries } = second;
+
+    expect(facetValueText(inLanguage, 'bis')).toBe('Bislama (bis)');
+    expect(facetValueText(inLanguage, 'eng')).toBe('English');
+    expect(facetValueText(countries, 'VU')).toBe('Vanuatu');
+  });
+
+  it('labels a selected value a later response leaves out', () => {
+    const known = rememberFacetValues(rememberFacetValues({}, { inLanguage: [{ name: 'bis', count: 4, label: 'Bislama' }] }), {
+      inLanguage: [{ name: 'eng', count: 2, label: 'English' }],
+    });
+
+    const { inLanguage } = known;
+
+    expect(facetValueText(inLanguage, 'bis')).toBe('Bislama');
+    expect(facetValueDisplay([{ name: 'eng', count: 2, label: 'English' }], ['bis'], inLanguage)[0]).toMatchObject({
+      name: 'bis',
+      count: 0,
+      text: 'Bislama',
+    });
+  });
+
+  it('returns the same record when nothing new was seen', () => {
+    const known = rememberFacetValues({}, { inLanguage: [{ name: 'bis', count: 4, label: 'Bislama' }] });
+
+    expect(rememberFacetValues(known, { inLanguage: [{ name: 'bis', count: 9, label: 'Bislama' }] })).toBe(known);
+    expect(rememberFacetValues(known, undefined)).toBe(known);
   });
 });
 
@@ -269,19 +322,35 @@ describe('Sort in URL search params', () => {
   });
 });
 
-describe('sortParams', () => {
+describe('sortRequest', () => {
   it('sends a declared Sort and its order as-is', () => {
-    expect(sortParams({ sort: 'name', order: 'desc' })).toEqual({ sort: 'name', order: 'desc' });
+    expect(sortRequest({ sort: 'name', order: 'desc' })).toEqual({ sort: 'name', order: 'desc' });
   });
 
   it('sends neither sort nor order for Relevance', () => {
-    expect(sortParams({ sort: 'relevance', order: 'desc' })).toEqual({});
+    expect(sortRequest({ sort: 'relevance', order: 'desc' })).toEqual({});
   });
+});
+
+describe('sortSearchParams', () => {
+  const caps: Capabilities = { sorts: { name: {}, originatedOn: {} }, search: { facets: {}, filters: {} } };
 
   it('round-trips a Sort through search params', () => {
     const state = { sort: 'name', order: 'desc' } as const;
 
-    expect(sortFromSearchParams({ sorts: { name: {} }, search: { facets: {}, filters: {} } }, sortParams(state))).toEqual(state);
+    expect(sortFromSearchParams(caps, sortSearchParams(state))).toEqual(state);
+  });
+
+  it('leaves the defaults out: Relevance and ascending', () => {
+    expect(sortSearchParams({ sort: 'relevance', order: 'asc' })).toEqual({});
+    expect(sortSearchParams({ sort: 'name', order: 'asc' })).toEqual({ sort: 'name' });
+  });
+
+  it('keeps the direction through Relevance', () => {
+    const relevance = sortFromSearchParams(caps, sortSearchParams({ sort: 'relevance', order: 'desc' }));
+
+    expect(relevance).toEqual({ sort: 'relevance', order: 'desc' });
+    expect(sortFromSearchParams(caps, sortSearchParams({ ...relevance, sort: 'originatedOn' }))).toEqual({ sort: 'originatedOn', order: 'desc' });
   });
 });
 
@@ -386,11 +455,16 @@ describe('toggleDecade', () => {
   )[0] as Decade;
 
   it('selects every year of a decade not wholly selected, keeping other selections', () => {
-    expect(toggleDecade(['1972', '1968'], { ...decade, selection: 'some' })).toEqual(['1972', '1968', '1965']);
+    expect(toggleDecade(['1972', '1968'], decade)).toEqual(['1972', '1968', '1965']);
   });
 
   it('clears every year of a wholly selected decade', () => {
-    expect(toggleDecade(['1972', '1965', '1968'], { ...decade, selection: 'all' })).toEqual(['1972']);
+    expect(toggleDecade(['1972', '1965', '1968'], decade)).toEqual(['1972']);
+  });
+
+  it('decides from the selection it is given, not the decade it was drawn with', () => {
+    expect(toggleDecade(['1965'], { ...decade, selection: 'all' })).toEqual(['1965', '1968']);
+    expect(toggleDecade(['1965', '1968'], { ...decade, selection: 'none' })).toEqual([]);
   });
 });
 
