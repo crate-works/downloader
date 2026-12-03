@@ -8,6 +8,7 @@ import {
   filtersFromSearchParams,
   filtersToSearchParams,
   groupByDecade,
+  showMoreRequest,
   sortFromSearchParams,
   sortParams,
   toRequestFilters,
@@ -321,5 +322,44 @@ describe('request Filters', () => {
         { gte: '1972-01-01', lte: '1972-12-31' },
       ],
     });
+  });
+});
+
+describe('showMoreRequest', () => {
+  const nabu: Capabilities = {
+    sorts: {},
+    search: {
+      facets: { inLanguage: { label: 'Language' }, hasAudio: {}, originatedOn: {} },
+      filters: { inLanguage: { type: 'string' }, hasAudio: { type: 'boolean' }, originatedOn: { type: 'date' } },
+      facetSize: { default: 10, max: 10000 },
+    },
+  };
+  const request = { query: 'song', filters: { hasAudio: ['true'] }, limit: 50, offset: 100, sort: 'name', order: 'asc' as const };
+
+  it('repeats the current search with no results and the maximum size for just that facet', () => {
+    expect(showMoreRequest(request, 'inLanguage', nabu, ['inLanguage', 'hasAudio'])).toEqual({
+      query: 'song',
+      filters: { hasAudio: ['true'] },
+      limit: 0,
+      offset: 100,
+      sort: 'name',
+      order: 'asc',
+      facetSize: { inLanguage: 10000 },
+    });
+  });
+
+  it('builds nothing for a facet the archive did not cut short', () => {
+    expect(showMoreRequest(request, 'inLanguage', nabu, ['hasAudio'])).toBeUndefined();
+  });
+
+  it('builds nothing when the archive declares no facet size', () => {
+    const undeclared: Capabilities = { ...nabu, search: { facets: nabu.search.facets, filters: nabu.search.filters } };
+
+    expect(showMoreRequest(request, 'inLanguage', undeclared, ['inLanguage'])).toBeUndefined();
+  });
+
+  it('builds nothing for boolean and date facets', () => {
+    expect(showMoreRequest(request, 'hasAudio', nabu, ['hasAudio'])).toBeUndefined();
+    expect(showMoreRequest(request, 'originatedOn', nabu, ['originatedOn'])).toBeUndefined();
   });
 });

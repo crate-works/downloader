@@ -125,6 +125,7 @@ function BrowserPage() {
         sort={sort}
         sorts={sorts}
         facets={facets}
+        capabilities={capabilities}
         filters={filters}
         onPageChange={handlePageChange}
         onPageSizeChange={handlePageSizeChange}

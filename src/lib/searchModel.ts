@@ -130,3 +130,14 @@ export const groupByDecade = (buckets: FacetBucket[], selected: string[]): Decad
       };
     });
 };
+
+// The archive only resizes string facets.
+export const showMoreRequest = <T extends object>(request: T, facet: string, capabilities: Capabilities, incompleteFacets: string[] | undefined) => {
+  const max = capabilities.search.facetSize?.max;
+
+  if (max === undefined || !incompleteFacets?.includes(facet) || capabilities.search.filters[facet]?.type !== 'string') {
+    return undefined;
+  }
+
+  return { ...request, limit: 0, facetSize: { [facet]: max } };
+};

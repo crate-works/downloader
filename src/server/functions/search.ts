@@ -7,10 +7,11 @@ import type { SearchRequest } from '#/shared/types/index.ts';
 const searchSchema = z.object({
   query: z.string(),
   filters: z.record(z.string(), z.union([z.array(z.string()), z.array(z.object({ gte: z.string().optional(), lte: z.string().optional() }))])).optional(),
-  limit: z.number().int().positive().optional(),
+  limit: z.number().int().nonnegative().optional(),
   offset: z.number().int().nonnegative().optional(),
   sort: z.string().min(1).optional(),
   order: z.enum(['asc', 'desc']).optional(),
+  facetSize: z.record(z.string(), z.number().int().positive()).optional(),
 });
 
 export const searchEntities = createServerFn({ method: 'POST' })
@@ -35,6 +36,10 @@ export const searchEntities = createServerFn({ method: 'POST' })
 
     if (data.order) {
       request.order = data.order;
+    }
+
+    if (data.facetSize) {
+      request.facetSize = data.facetSize;
     }
 
     return rocrate.search(request, token);

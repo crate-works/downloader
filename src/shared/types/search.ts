@@ -18,6 +18,7 @@ export type SearchRequest = {
   offset?: number | undefined;
   sort?: string | undefined;
   order?: 'asc' | 'desc' | undefined;
+  facetSize?: Record<string, number> | undefined;
 };
 
 export type SearchEntity = {
@@ -36,4 +37,5 @@ export type SearchResponse = {
   searchTime: number;
   entities: SearchEntity[];
   facets?: Facets | undefined;
+  incompleteFacets?: string[] | undefined;
 };

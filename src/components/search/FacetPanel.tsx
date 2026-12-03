@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-
 import { Button } from '#/components/ui/button.tsx';
+import type { SearchInput } from '#/hooks/useFacetShowMore.ts';
 import type { DeclaredFacet } from '#/lib/searchModel.ts';
 import { cn } from '#/lib/utils.ts';
 import type { FacetFilters, Facets } from '#/shared/types/search.ts';
@@ -33,9 +33,10 @@ type FacetPanelProps = {
   filters: FacetFilters;
   isFetching: boolean;
   onFiltersChange: (filters: FacetFilters) => void;
+  showMoreRequestFor?: (facet: string) => SearchInput | undefined;
 };
 
-export const FacetPanel = ({ facets, buckets, filters, isFetching, onFiltersChange }: FacetPanelProps) => {
+export const FacetPanel = ({ facets, buckets, filters, isFetching, onFiltersChange, showMoreRequestFor }: FacetPanelProps) => {
   const [pendingFilters, setPendingFilters] = useState<FacetFilters>(filters);
 
   // Sync pending state when the applied filters change externally
@@ -130,10 +131,12 @@ export const FacetPanel = ({ facets, buckets, filters, isFetching, onFiltersChan
         ) : (
           <FacetCategorySection
             key={key}
+            facetKey={key}
             label={label}
             buckets={buckets?.[key] ?? []}
             selectedValues={pendingFilters[key] ?? []}
             onToggle={(value) => handleToggle(key, value)}
+            showMoreRequest={showMoreRequestFor?.(key)}
           />
         ),
       )}
