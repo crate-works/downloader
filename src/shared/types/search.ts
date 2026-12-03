@@ -12,7 +12,7 @@ export type SearchRequest = {
   filters?: FacetFilters | undefined;
   limit?: number | undefined;
   offset?: number | undefined;
-  sort?: 'id' | 'name' | 'identifier' | 'originatedOn' | 'createdAt' | 'updatedAt' | undefined;
+  sort?: string | undefined;
   order?: 'asc' | 'desc' | undefined;
 };
 

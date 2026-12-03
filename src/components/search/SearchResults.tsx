@@ -4,16 +4,16 @@ import { EssenceRow } from '#/components/browser/EssenceRow.tsx';
 import { ItemRow } from '#/components/browser/ItemRow.tsx';
 import { MimeTypeFilterBar } from '#/components/browser/MimeTypeFilterBar.tsx';
 import { LoadingSpinner } from '#/components/common/LoadingSpinner.tsx';
-import { SortPicker } from '#/components/common/SortPicker.tsx';
 import { ActiveFilterBadges } from '#/components/search/ActiveFilterBadges.tsx';
 import { FacetPanel } from '#/components/search/FacetPanel.tsx';
 import { PageSizePicker } from '#/components/search/PageSizePicker.tsx';
+import { SearchSortControl } from '#/components/search/SearchSortControl.tsx';
 import { Pagination } from '#/components/ui/pagination.tsx';
 import { usePagePrefetch } from '#/hooks/usePagePrefetch.ts';
 import { useRangeSelect } from '#/hooks/useRangeSelect.ts';
 import { useSearch } from '#/hooks/useSearch.ts';
-import type { DeclaredFacet } from '#/lib/searchModel.ts';
-import { parseSearchSort, SEARCH_SORT_OPTIONS, type SearchSortKey } from '#/lib/sort.ts';
+import { type DeclaredFacet, type SortState, sortParams } from '#/lib/searchModel.ts';
+import type { SortOption } from '#/lib/sort.ts';
 import { type Entity, isCollection, isEssence, isObject } from '#/shared/types/entity.ts';
 import type { FacetFilters } from '#/shared/types/search.ts';
 import { useSelectionStore } from '#/store/selectionStore.ts';
@@ -22,12 +22,13 @@ type SearchResultsProps = {
   query: string;
   page: number;
   pageSize: number;
-  sort: SearchSortKey;
+  sort: SortState;
+  sorts: SortOption<string>[];
   facets: DeclaredFacet[];
   filters?: FacetFilters | undefined;
   onPageChange: (page: number) => void;
   onPageSizeChange: (size: number) => void;
-  onSortChange: (sort: SearchSortKey) => void;
+  onSortChange: (sort: SortState) => void;
   onFiltersChange: (filters: FacetFilters) => void;
 };
 
@@ -36,6 +37,7 @@ export const SearchResults = ({
   page,
   pageSize,
   sort,
+  sorts,
   facets,
   filters,
   onPageChange,
@@ -50,7 +52,7 @@ export const SearchResults = ({
     filters,
     limit: pageSize,
     offset,
-    ...parseSearchSort(sort),
+    ...sortParams(sort),
   });
 
   const activeFilters = filters ?? {};
@@ -143,7 +145,7 @@ export const SearchResults = ({
                 Found {data.total} result{data.total !== 1 ? 's' : ''} in {data.searchTime}ms
               </p>
               <div className="flex flex-wrap items-center gap-4">
-                <SortPicker value={sort} options={SEARCH_SORT_OPTIONS} onChange={onSortChange} />
+                <SearchSortControl value={sort} options={sorts} onChange={onSortChange} />
                 <PageSizePicker value={pageSize} onChange={onPageSizeChange} />
               </div>
             </div>

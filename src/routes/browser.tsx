@@ -3,16 +3,21 @@ import { useMemo } from 'react';
 import { z } from 'zod';
 import { SelectionSummary } from '#/components/browser/SelectionSummary.tsx';
 import { SearchResults } from '#/components/search/SearchResults.tsx';
-import { declaredFacets, filtersFromSearchParams, filtersToSearchParams } from '#/lib/searchModel.ts';
-import { DEFAULT_SEARCH_SORT, SEARCH_SORT_OPTIONS, type SearchSortKey } from '#/lib/sort.ts';
+import {
+  declaredFacets,
+  declaredSorts,
+  filtersFromSearchParams,
+  filtersToSearchParams,
+  type SortState,
+  sortFromSearchParams,
+  sortParams,
+} from '#/lib/searchModel.ts';
 import { getAuthStatus } from '#/server/functions/auth.ts';
 import { getCapabilities } from '#/server/functions/capabilities.ts';
 import { DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS } from '#/shared/constants.ts';
 import type { FacetFilters } from '#/shared/types/search.ts';
 
-const SEARCH_SORT_KEYS = SEARCH_SORT_OPTIONS.map((option) => option.value) as [SearchSortKey, ...SearchSortKey[]];
-
-// Any other param is a potential Filter; the search model decides which are kept.
+// `sort`, `order` and any other param (a potential Filter) are left to the search model.
 const browserSearchSchema = z.looseObject({
   q: z.string().min(1).optional(),
   page: z.number().int().positive().optional().default(1),
@@ -20,9 +25,6 @@ const browserSearchSchema = z.looseObject({
   // handles an out-of-range one (e.g. a hand-edited ?pageSize=999) by falling
   // back to the default rather than throwing.
   pageSize: z.literal(PAGE_SIZE_OPTIONS).default(DEFAULT_PAGE_SIZE).catch(DEFAULT_PAGE_SIZE),
-  // Single combined key (e.g. `name-asc`); SearchResults splits it into the
-  // sort/order pair the search API wants. `.catch` guards a hand-edited value.
-  sort: z.enum(SEARCH_SORT_KEYS).default(DEFAULT_SEARCH_SORT).catch(DEFAULT_SEARCH_SORT),
 });
 
 export const Route = createFileRoute('/browser')({
@@ -46,11 +48,13 @@ function BrowserPage() {
   const navigate = useNavigate();
   const capabilities = Route.useLoaderData();
   const search = Route.useSearch();
-  const { q = '', page, pageSize, sort } = search;
+  const { q = '', page, pageSize } = search;
 
   const query = q;
 
   const facets = useMemo(() => declaredFacets(capabilities), [capabilities]);
+  const sorts = useMemo(() => declaredSorts(capabilities), [capabilities]);
+  const sort = useMemo(() => sortFromSearchParams(capabilities, search), [capabilities, search]);
 
   const filters = useMemo(() => {
     const result = filtersFromSearchParams(capabilities, search);
@@ -63,7 +67,7 @@ function BrowserPage() {
     filters?: FacetFilters;
     q?: string;
     pageSize?: number;
-    sort?: SearchSortKey;
+    sort?: SortState;
   }): Record<string, string | number | string[] | undefined> => {
     const activeQuery = overrides.q ?? q;
     const activeFilters = overrides.filters ?? filters ?? {};
@@ -73,7 +77,7 @@ function BrowserPage() {
       q: activeQuery || undefined,
       page: overrides.page ?? page,
       pageSize: overrides.pageSize ?? pageSize,
-      sort: overrides.sort ?? sort,
+      ...sortParams(overrides.sort ?? sort),
     };
   };
 
@@ -91,7 +95,7 @@ function BrowserPage() {
     });
   };
 
-  const handleSortChange = (newSort: SearchSortKey) => {
+  const handleSortChange = (newSort: SortState) => {
     // Reset to page 1: a new ordering makes the current page number meaningless.
     navigate({
       to: '/browser',
@@ -119,6 +123,7 @@ function BrowserPage() {
         page={page}
         pageSize={pageSize}
         sort={sort}
+        sorts={sorts}
         facets={facets}
         filters={filters}
         onPageChange={handlePageChange}

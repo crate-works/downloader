@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { Capabilities } from '#/shared/types/index.ts';
-import { declaredFacets, facetValueDisplay, facetValueText, filtersFromSearchParams, filtersToSearchParams } from './searchModel.ts';
+import {
+  declaredFacets,
+  declaredSorts,
+  facetValueDisplay,
+  facetValueText,
+  filtersFromSearchParams,
+  filtersToSearchParams,
+  sortFromSearchParams,
+  sortParams,
+} from './searchModel.ts';
 
 const capabilities = (facets: Capabilities['search']['facets'], filters: Capabilities['search']['filters']): Capabilities => ({
   sorts: {},
@@ -161,5 +170,59 @@ describe('facetValueText', () => {
   it('falls back to the name when the value is unlabelled or absent', () => {
     expect(facetValueText([{ name: 'English', count: 1 }], 'English')).toBe('English');
     expect(facetValueText(undefined, 'iso639-3:bis')).toBe('iso639-3:bis');
+  });
+});
+
+describe('declaredSorts', () => {
+  it('offers Relevance first, then the declared Sorts with their labels or keys', () => {
+    const caps: Capabilities = {
+      sorts: { id: { label: 'Identifier' }, name: { label: 'Name' }, datePublished: {} },
+      search: { facets: {}, filters: {} },
+    };
+
+    expect(declaredSorts(caps)).toEqual([
+      { value: 'relevance', label: 'Relevance' },
+      { value: 'id', label: 'Identifier' },
+      { value: 'name', label: 'Name' },
+      { value: 'datePublished', label: 'datePublished' },
+    ]);
+  });
+});
+
+describe('Sort in URL search params', () => {
+  const caps: Capabilities = { sorts: { name: { label: 'Name' }, originatedOn: {} }, search: { facets: {}, filters: {} } };
+
+  it('reads a declared Sort and its order', () => {
+    expect(sortFromSearchParams(caps, { sort: 'originatedOn', order: 'desc' })).toEqual({ sort: 'originatedOn', order: 'desc' });
+  });
+
+  it('defaults to Relevance, ascending', () => {
+    expect(sortFromSearchParams(caps, {})).toEqual({ sort: 'relevance', order: 'asc' });
+  });
+
+  it('falls back to Relevance for an undeclared Sort', () => {
+    expect(sortFromSearchParams(caps, { sort: 'id', order: 'desc' })).toEqual({ sort: 'relevance', order: 'desc' });
+  });
+
+  it.each(['up', 7, ['desc']])('falls back to ascending for order %j', (order) => {
+    expect(sortFromSearchParams(caps, { sort: 'name', order })).toEqual({ sort: 'name', order: 'asc' });
+  });
+});
+
+describe('sortParams', () => {
+  const caps: Capabilities = { sorts: { name: { label: 'Name' } }, search: { facets: {}, filters: {} } };
+
+  it('sends a declared Sort and its order as-is', () => {
+    expect(sortParams({ sort: 'name', order: 'desc' })).toEqual({ sort: 'name', order: 'desc' });
+  });
+
+  it('sends neither sort nor order for Relevance', () => {
+    expect(sortParams({ sort: 'relevance', order: 'desc' })).toEqual({});
+  });
+
+  it('round-trips a Sort through search params', () => {
+    const state = { sort: 'name', order: 'desc' } as const;
+
+    expect(sortFromSearchParams(caps, sortParams(state))).toEqual(state);
   });
 });

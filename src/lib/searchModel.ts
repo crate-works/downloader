@@ -1,3 +1,4 @@
+import type { SortOption } from '#/lib/sort.ts';
 import type { Capabilities, FacetBucket, FacetFilters } from '#/shared/types/index.ts';
 
 export const RESERVED_PARAMS: readonly string[] = ['q', 'page', 'pageSize', 'sort', 'order'];
@@ -66,3 +67,28 @@ export const facetValueDisplay = (buckets: FacetBucket[], selected: string[]): F
 };
 
 export const facetValueText = (buckets: FacetBucket[] | undefined, name: string): string => buckets?.find((bucket) => bucket.name === name)?.label ?? name;
+
+export const RELEVANCE = 'relevance';
+
+export const declaredSorts = (capabilities: Capabilities): SortOption<string>[] => [
+  { value: RELEVANCE, label: 'Relevance' },
+  ...Object.entries(capabilities.sorts)
+    .filter(([key]) => key !== RELEVANCE)
+    .map(([key, sort]) => ({ value: key, label: sort.label ?? key })),
+];
+
+export type SortOrder = 'asc' | 'desc';
+
+export type SortState = { sort: string; order: SortOrder };
+
+export const sortFromSearchParams = (capabilities: Capabilities, params: Record<string, unknown>): SortState => {
+  const { sort, order } = params;
+
+  return {
+    sort: typeof sort === 'string' && sort !== RELEVANCE && Object.hasOwn(capabilities.sorts, sort) ? sort : RELEVANCE,
+    order: order === 'desc' ? 'desc' : 'asc',
+  };
+};
+
+// The URL holds the API's own `sort`/`order`, so this serves both the URL and the request.
+export const sortParams = ({ sort, order }: SortState): { sort?: string; order?: SortOrder } => (sort === RELEVANCE ? {} : { sort, order });
