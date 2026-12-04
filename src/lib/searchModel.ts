@@ -126,7 +126,7 @@ export const RELEVANCE = 'relevance';
 
 export const declaredSorts = (capabilities: Capabilities): SortOption<string>[] => [
   { value: RELEVANCE, label: 'Relevance' },
-  ...Object.entries(capabilities.sorts)
+  ...Object.entries(capabilities.search.sorts)
     .filter(([key]) => key !== RELEVANCE)
     .map(([key, sort]) => ({ value: key, label: sort.label ?? key })),
 ];
@@ -137,7 +137,7 @@ export const sortFromSearchParams = (capabilities: Capabilities, params: Record<
   const { sort, order } = params;
 
   return {
-    sort: typeof sort === 'string' && sort !== RELEVANCE && Object.hasOwn(capabilities.sorts, sort) ? sort : RELEVANCE,
+    sort: typeof sort === 'string' && sort !== RELEVANCE && Object.hasOwn(capabilities.search.sorts, sort) ? sort : RELEVANCE,
     order: order === 'desc' ? 'desc' : 'asc',
   };
 };

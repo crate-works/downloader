@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const capabilities = { sorts: {}, search: { facets: { inLanguage: { label: 'Language' } }, filters: { inLanguage: { type: 'string' } } } };
+const capabilities = { search: { sorts: {}, facets: { inLanguage: { label: 'Language' } }, filters: { inLanguage: { type: 'string' } } } };
 
 const loadService = async () => {
   vi.resetModules();
