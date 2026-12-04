@@ -22,8 +22,7 @@ import {
 } from './searchModel.ts';
 
 const capabilities = (facets: Capabilities['search']['facets'], filters: Capabilities['search']['filters']): Capabilities => ({
-  sorts: {},
-  search: { facets, filters },
+  search: { sorts: {}, facets, filters },
 });
 
 describe('declaredFacets', () => {
@@ -60,8 +59,8 @@ describe('declaredFacets', () => {
 
   it('gives string facets the declared maximum facet size', () => {
     const caps: Capabilities = {
-      sorts: {},
       search: {
+        sorts: {},
         facets: { inLanguage: {}, hasAudio: {}, originatedOn: {} },
         filters: { inLanguage: { type: 'string' }, hasAudio: { type: 'boolean' }, originatedOn: { type: 'date' } },
         facetSize: { default: 10, max: 10000 },
@@ -289,8 +288,7 @@ describe('facetValueText', () => {
 describe('declaredSorts', () => {
   it('offers Relevance first, then the declared Sorts with their labels or keys', () => {
     const caps: Capabilities = {
-      sorts: { id: { label: 'Identifier' }, name: { label: 'Name' }, datePublished: {} },
-      search: { facets: {}, filters: {} },
+      search: { sorts: { id: { label: 'Identifier' }, name: { label: 'Name' }, datePublished: {} }, facets: {}, filters: {} },
     };
 
     expect(declaredSorts(caps)).toEqual([
@@ -300,10 +298,14 @@ describe('declaredSorts', () => {
       { value: 'datePublished', label: 'datePublished' },
     ]);
   });
+
+  it('offers only Relevance when the archive declares no Sorts for search', () => {
+    expect(declaredSorts(capabilities({}, {}))).toEqual([{ value: 'relevance', label: 'Relevance' }]);
+  });
 });
 
 describe('Sort in URL search params', () => {
-  const caps: Capabilities = { sorts: { name: { label: 'Name' }, originatedOn: {} }, search: { facets: {}, filters: {} } };
+  const caps: Capabilities = { search: { sorts: { name: { label: 'Name' }, originatedOn: {} }, facets: {}, filters: {} } };
 
   it('reads a declared Sort and its order', () => {
     expect(sortFromSearchParams(caps, { sort: 'originatedOn', order: 'desc' })).toEqual({ sort: 'originatedOn', order: 'desc' });
@@ -333,7 +335,7 @@ describe('sortRequest', () => {
 });
 
 describe('sortSearchParams', () => {
-  const caps: Capabilities = { sorts: { name: {}, originatedOn: {} }, search: { facets: {}, filters: {} } };
+  const caps: Capabilities = { search: { sorts: { name: {}, originatedOn: {} }, facets: {}, filters: {} } };
 
   it('round-trips a Sort through search params', () => {
     const state = { sort: 'name', order: 'desc' } as const;
@@ -491,8 +493,8 @@ describe('showMoreButton', () => {
 
 describe('showMoreRequest', () => {
   const facets = declaredFacets({
-    sorts: {},
     search: {
+      sorts: {},
       facets: { inLanguage: { label: 'Language' }, hasAudio: {}, originatedOn: {} },
       filters: { inLanguage: { type: 'string' }, hasAudio: { type: 'boolean' }, originatedOn: { type: 'date' } },
       facetSize: { default: 10, max: 10000 },

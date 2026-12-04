@@ -12,6 +12,10 @@ type SearchSortControlProps = {
 };
 
 export const SearchSortControl = ({ value, options, onChange }: SearchSortControlProps) => {
+  if (options.length <= 1) {
+    return null;
+  }
+
   const ascending = value.order === 'asc';
   const label = ascending ? 'Ascending' : 'Descending';
 
