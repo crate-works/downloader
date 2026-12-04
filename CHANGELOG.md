@@ -1,3 +1,9 @@
+## [1.18.0](https://github.com/crate-works/downloader/compare/v1.17.0...v1.18.0) (2026-12-04)
+
+### Features
+
+* build the sort menu from search.sorts ([#29](https://github.com/crate-works/downloader/issues/29)) ([277925a](https://github.com/crate-works/downloader/commit/277925ac0c2a3a9d756ee0b3f79ac9e6cda8a37a))
+
 ## [1.17.0](https://github.com/crate-works/downloader/compare/v1.16.0...v1.17.0) (2026-12-03)
 
 ### Features
