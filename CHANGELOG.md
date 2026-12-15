@@ -1,3 +1,9 @@
+## [1.19.0](https://github.com/crate-works/downloader/compare/v1.18.0...v1.19.0) (2026-12-15)
+
+### Features
+
+* open the browser at one collection or object from a link ([#31](https://github.com/crate-works/downloader/issues/31)) ([9e5eb3d](https://github.com/crate-works/downloader/commit/9e5eb3d1622948787f519f2befbbe19da2c6790d))
+
 ## [1.18.0](https://github.com/crate-works/downloader/compare/v1.17.0...v1.18.0) (2026-12-04)
 
 ### Features
