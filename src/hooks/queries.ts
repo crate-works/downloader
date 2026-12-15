@@ -1,5 +1,6 @@
 import { queryOptions, skipToken } from '@tanstack/react-query';
 import { getItemsInCollection } from '#/server/functions/collections.ts';
+import { findLinkedEntity } from '#/server/functions/entity.ts';
 import { getFilesInItem } from '#/server/functions/items.ts';
 import { searchEntities } from '#/server/functions/search.ts';
 
@@ -27,5 +28,12 @@ export const searchQueryOptions = (input: SearchInput | undefined) =>
   queryOptions({
     queryKey: ['search', input],
     queryFn: input ? () => searchEntities({ data: input }) : skipToken,
+    staleTime: STALE_TIME,
+  });
+
+export const linkedEntityQueryOptions = (id: string) =>
+  queryOptions({
+    queryKey: ['linkedEntity', id],
+    queryFn: () => findLinkedEntity({ data: { id } }),
     staleTime: STALE_TIME,
   });

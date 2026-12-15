@@ -17,6 +17,9 @@ type CookieOptions = {
  */
 export const cookiePath = appPath().replace(/\/$/, '') || '/';
 
+/** Entity id a visitor followed a link to, kept across the sign-in round trip. */
+export const LINKED_ENTITY_COOKIE = 'linked_entity';
+
 /**
  * Parse cookies from a Cookie header string
  */

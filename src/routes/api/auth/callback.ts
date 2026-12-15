@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { config } from '#/server/services/config.ts';
-import { type CookieOptions, cookiePath, getCookieFromRequest, serializeCookie } from '#/server/services/cookies.ts';
+import { type CookieOptions, cookiePath, getCookieFromRequest, LINKED_ENTITY_COOKIE, serializeCookie } from '#/server/services/cookies.ts';
 import { exchangeCodeForTokens, getUserInfo, type UserInfo, verifyIdToken } from '#/server/services/oidc.ts';
 import { appPath } from '#/shared/paths.ts';
 
@@ -11,6 +11,18 @@ const errorRedirect = (message: string): Response =>
       Location: `${appPath()}?error=${encodeURIComponent(message)}`,
     },
   });
+
+const linkedEntityId = (request: Request): string | undefined => {
+  const value = getCookieFromRequest(request, LINKED_ENTITY_COOKIE);
+
+  try {
+    return value ? decodeURIComponent(value) : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+const browserPath = (id: string | undefined): string => (id ? `${appPath('browser')}?id=${encodeURIComponent(id)}` : appPath('browser'));
 
 const createCookieOptions = (maxAge: number): CookieOptions => ({
   httpOnly: true,
@@ -61,6 +73,7 @@ export const Route = createFileRoute('/api/auth/callback')({
 
           const cookies: string[] = [
             serializeCookie('oauth_state', '', { path: cookiePath, maxAge: 0 }),
+            serializeCookie(LINKED_ENTITY_COOKIE, '', { path: cookiePath, maxAge: 0 }),
             serializeCookie('access_token', tokens.access_token, cookieOptions),
             serializeCookie('user_info', JSON.stringify(user), cookieOptions),
           ];
@@ -70,7 +83,7 @@ export const Route = createFileRoute('/api/auth/callback')({
           }
 
           const headers = new Headers();
-          headers.set('Location', appPath('browser'));
+          headers.set('Location', browserPath(linkedEntityId(request)));
           for (const cookie of cookies) {
             headers.append('Set-Cookie', cookie);
           }

@@ -11,6 +11,15 @@ import { config } from './config.ts';
 
 const baseUrl = config.ROCRATE_API_BASE_URL;
 
+export class RoCrateApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
 type FetchOptions = {
   params?: Record<string, string | number | undefined> | undefined;
   token?: string | undefined;
@@ -41,7 +50,7 @@ const fetchFromApi = async <T>(endpoint: string, options: FetchOptions = {}): Pr
   const response = await fetch(url.toString(), { headers });
 
   if (!response.ok) {
-    throw new Error(`RO-Crate API error: ${response.status} ${response.statusText} ${await response.text()}`);
+    throw new RoCrateApiError(response.status, `RO-Crate API error: ${response.status} ${response.statusText} ${await response.text()}`);
   }
 
   const data = response.json() as Promise<T>;
@@ -75,7 +84,7 @@ const postToApi = async <T>(endpoint: string, options: PostOptions): Promise<T> 
   });
 
   if (!response.ok) {
-    throw new Error(`RO-Crate API error: ${response.status} ${response.statusText} ${await response.text()}`);
+    throw new RoCrateApiError(response.status, `RO-Crate API error: ${response.status} ${response.statusText} ${await response.text()}`);
   }
 
   const data = response.json() as Promise<T>;

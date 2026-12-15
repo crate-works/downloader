@@ -1,5 +1,4 @@
-import { X } from 'lucide-react';
-
+import { RemovableBadge } from '#/components/common/RemovableBadge.tsx';
 import { type DeclaredFacet, facetValueText } from '#/lib/searchModel.ts';
 import type { FacetFilters, Facets } from '#/shared/types/search.ts';
 
@@ -38,12 +37,9 @@ export const ActiveFilterBadges = ({ facets, knownValues, filters, onFiltersChan
   return (
     <div className="flex flex-wrap items-center gap-2">
       {entries.map(({ key, value, label }) => (
-        <span key={`${key}:${value}`} className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium">
+        <RemovableBadge key={`${key}:${value}`} onRemove={() => handleRemove(key, value)} removeLabel={`Remove ${label} filter`}>
           {label}: {facetValueText(knownValues?.[key], value)}
-          <button type="button" className="ml-0.5 rounded-full p-0.5 hover:bg-muted-foreground/20" onClick={() => handleRemove(key, value)}>
-            <X className="size-3" />
-          </button>
-        </span>
+        </RemovableBadge>
       ))}
 
       <button type="button" className="text-xs text-muted-foreground hover:text-foreground" onClick={handleClearAll}>

@@ -70,7 +70,7 @@ export const MimeTypeFilterBar = ({ prefetch }: MimeTypeFilterBarProps) => {
       </div>
 
       {phase === 'done' && groups.length === 0 ? (
-        <p className="text-xs text-muted-foreground">No downloadable files on this page.</p>
+        <p className="text-xs text-muted-foreground">No downloadable files here.</p>
       ) : (
         <div className="flex flex-wrap gap-2">
           {groupsWithSelection.map((group) => {
