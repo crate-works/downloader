@@ -1,9 +1,18 @@
 import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router';
 import { useMemo } from 'react';
 import { z } from 'zod';
+import { LinkedEntityView } from '#/components/browser/LinkedEntityView.tsx';
 import { SelectionSummary } from '#/components/browser/SelectionSummary.tsx';
 import { SearchResults } from '#/components/search/SearchResults.tsx';
-import { declaredFacets, declaredFilters, declaredSorts, type SortState, sortFromSearchParams, sortSearchParams } from '#/lib/searchModel.ts';
+import {
+  declaredFacets,
+  declaredFilters,
+  declaredSorts,
+  linkedEntityParam,
+  type SortState,
+  sortFromSearchParams,
+  sortSearchParams,
+} from '#/lib/searchModel.ts';
 import { getAuthStatus } from '#/server/functions/auth.ts';
 import { getCapabilities } from '#/server/functions/capabilities.ts';
 import { DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS } from '#/shared/constants.ts';
@@ -11,6 +20,7 @@ import type { FacetFilters } from '#/shared/types/search.ts';
 
 const browserSearchSchema = z.looseObject({
   q: z.string().min(1).optional(),
+  id: linkedEntityParam,
   page: z.number().int().positive().optional().default(1),
   // `.default` keeps the param optional and fills an absent value; `.catch`
   // handles an out-of-range one (e.g. a hand-edited ?pageSize=999) by falling
@@ -20,11 +30,11 @@ const browserSearchSchema = z.looseObject({
 
 export const Route = createFileRoute('/browser')({
   validateSearch: browserSearchSchema,
-  beforeLoad: async () => {
+  beforeLoad: async ({ search }) => {
     const auth = await getAuthStatus();
 
     if (!auth.authenticated) {
-      throw redirect({ to: '/' });
+      throw redirect({ to: '/', search: { id: search.id } });
     }
 
     return { user: auth.user };
@@ -39,7 +49,7 @@ function BrowserPage() {
   const navigate = useNavigate();
   const capabilities = Route.useLoaderData();
   const search = Route.useSearch();
-  const { q = '', page, pageSize } = search;
+  const { q = '', page, pageSize, id } = search;
 
   const query = q;
 
@@ -109,19 +119,23 @@ function BrowserPage() {
         <h1 className="text-3xl font-bold">{q ? 'Search Results' : 'Browse Collections'}</h1>
       </div>
 
-      <SearchResults
-        query={query}
-        page={page}
-        pageSize={pageSize}
-        sort={sort}
-        sorts={sorts}
-        facets={facets}
-        filters={filters}
-        onPageChange={handlePageChange}
-        onPageSizeChange={handlePageSizeChange}
-        onSortChange={handleSortChange}
-        onFiltersChange={handleFiltersChange}
-      />
+      {id ? (
+        <LinkedEntityView id={id} onShowAll={() => navigate({ to: '/browser', search: {} })} />
+      ) : (
+        <SearchResults
+          query={query}
+          page={page}
+          pageSize={pageSize}
+          sort={sort}
+          sorts={sorts}
+          facets={facets}
+          filters={filters}
+          onPageChange={handlePageChange}
+          onPageSizeChange={handlePageSizeChange}
+          onSortChange={handleSortChange}
+          onFiltersChange={handleFiltersChange}
+        />
+      )}
 
       <SelectionSummary userEmail={user?.email} />
     </div>

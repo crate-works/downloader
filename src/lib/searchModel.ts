@@ -1,7 +1,10 @@
+import { z } from 'zod';
 import { collator, type SortOption } from '#/lib/sort.ts';
 import type { Capabilities, DateRange, FacetFilters, Facets, FacetValue, RequestFilters, SearchRequest, SortOrder } from '#/shared/types/index.ts';
 
-const RESERVED_PARAMS: readonly string[] = ['q', 'page', 'pageSize', 'sort', 'order'];
+const RESERVED_PARAMS: readonly string[] = ['q', 'page', 'pageSize', 'sort', 'order', 'id'];
+
+export const linkedEntityParam = z.string().min(1).optional().catch(undefined);
 
 const FACET_TYPES = ['string', 'boolean', 'date'] as const;
 

@@ -20,3 +20,9 @@ A set of selected Facet values that narrows a search.
 
 **Sort**:
 A field the archive can order search results by, ascending or descending, besides relevance.
+
+## Links
+
+**Linked Entity**:
+The one collection or object a link of the form `/?id=<entity id>` opens the browser at, shown on its own and kept through sign-in.
+_Avoid_: return id, single entity

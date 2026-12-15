@@ -1,15 +1,13 @@
-import { Link, useRouterState } from '@tanstack/react-router';
+import { Link, useSearch } from '@tanstack/react-router';
 import { SearchBar } from '#/components/search/SearchBar.tsx';
 import { Button } from '#/components/ui/button.tsx';
 import { useAuth } from '#/hooks/useAuth.ts';
+import { useLinkedEntityId } from '#/hooks/useLinkedEntityId.ts';
 
 export const Header = () => {
   const { user, isAuthenticated, isLoading, login, logout } = useAuth();
-  const routerState = useRouterState();
-
-  // Extract search query from URL if on browser page
-  const { q } = routerState.location.search;
-  const currentQuery = typeof q === 'string' ? q : '';
+  const { q } = useSearch({ strict: false });
+  const linkedEntityId = useLinkedEntityId();
 
   return (
     <header className="border-b">
@@ -18,7 +16,7 @@ export const Header = () => {
           <Link to="/" className="text-xl font-semibold">
             Collection Downloader
           </Link>
-          {isAuthenticated && <SearchBar initialQuery={currentQuery} />}
+          {isAuthenticated && !linkedEntityId && <SearchBar initialQuery={typeof q === 'string' ? q : ''} />}
         </div>
         <nav className="flex items-center gap-4">
           {isLoading ? (

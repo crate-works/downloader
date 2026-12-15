@@ -1,6 +1,8 @@
 import { createFileRoute, redirect } from '@tanstack/react-router';
+import { z } from 'zod';
 import { Button } from '#/components/ui/button.tsx';
 import { useAuth } from '#/hooks/useAuth.ts';
+import { linkedEntityParam } from '#/lib/searchModel.ts';
 import { getAuthStatus } from '#/server/functions/auth.ts';
 
 const HomePage = () => {
@@ -20,12 +22,13 @@ const HomePage = () => {
 };
 
 export const Route = createFileRoute('/')({
+  validateSearch: z.looseObject({ id: linkedEntityParam }),
   component: HomePage,
-  beforeLoad: async () => {
+  beforeLoad: async ({ search }) => {
     const auth = await getAuthStatus();
 
     if (auth.authenticated) {
-      throw redirect({ to: '/browser' });
+      throw redirect({ to: '/browser', search: { id: search.id } });
     }
   },
 });

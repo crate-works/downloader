@@ -372,6 +372,25 @@ const toggleItemExpandAtom = atom(null, (get, set, itemId: string) => {
   set(expandedItemsAtom, newSet);
 });
 
+const setExpandedAtom = (expandedAtom: typeof expandedItemsAtom) =>
+  atom(null, (get, set, { id, expanded }: { id: string; expanded: boolean }) => {
+    const current = get(expandedAtom);
+    if (current.has(id) === expanded) {
+      return;
+    }
+
+    const next = new Set(current);
+    if (expanded) {
+      next.add(id);
+    } else {
+      next.delete(id);
+    }
+    set(expandedAtom, next);
+  });
+
+const setCollectionExpandedAtom = setExpandedAtom(expandedCollectionsAtom);
+const setItemExpandedAtom = setExpandedAtom(expandedItemsAtom);
+
 const addFileMetadataAtom = atom(null, (get, set, files: RoCrateFile[]) => {
   const fileMetadata = get(fileMetadataAtom);
   const newMap = new Map(fileMetadata);
@@ -499,6 +518,8 @@ export const useSelectionStore = () => {
   const registerFilesForItem = useSetAtom(registerFilesForItemAtom);
   const toggleCollectionExpand = useSetAtom(toggleCollectionExpandAtom);
   const toggleItemExpand = useSetAtom(toggleItemExpandAtom);
+  const setCollectionExpanded = useSetAtom(setCollectionExpandedAtom);
+  const setItemExpanded = useSetAtom(setItemExpandedAtom);
   const addFileMetadata = useSetAtom(addFileMetadataAtom);
   const clearSelection = useSetAtom(clearSelectionAtom);
 
@@ -534,6 +555,8 @@ export const useSelectionStore = () => {
     registerFilesForItem: useCallback((itemId: string, files: RoCrateFile[]) => registerFilesForItem({ itemId, files }), [registerFilesForItem]),
     toggleCollectionExpand,
     toggleItemExpand,
+    setCollectionExpanded: useCallback((id: string, expanded: boolean) => setCollectionExpanded({ id, expanded }), [setCollectionExpanded]),
+    setItemExpanded: useCallback((id: string, expanded: boolean) => setItemExpanded({ id, expanded }), [setItemExpanded]),
     addFileMetadata,
     clearSelection,
 
