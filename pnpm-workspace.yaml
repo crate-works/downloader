@@ -5,6 +5,7 @@ autoDedupe: true
 saveTypes: true
 
 skills:
+  gitignore: false
   dirs:
     - .claude/skills
 

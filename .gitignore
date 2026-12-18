@@ -12,3 +12,6 @@ dist/
 .env
 .env.local
 .env.*.local
+
+# Agent skills linked by pnpm
+.claude/skills/
