@@ -1,16 +1,9 @@
-## Agent skills
+## How we work
 
-### Issue tracker
-
-Issues live in this repo's GitHub Issues (`crate-works/downloader`), managed with `gh`. See `docs/agents/issue-tracker.md`.
-
-### Triage labels
-
-Default vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
-
-### Domain docs
-
-Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+- Sign-off: Full review. It handles people's sign-ins and emails links to their files, so a bug could leak restricted
+  recordings.
+- Breaking changes: not allowed. The image is public, and the README promises that a major version won't break.
+- Issues: GitHub.
 
 ## Deploying
 
