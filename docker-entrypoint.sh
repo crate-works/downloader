@@ -43,15 +43,18 @@ const manifestFile = '.output/server/index.mjs';
 const source = readFileSync(manifestFile, 'utf8');
 let patched = 0;
 
-const output = source.replace(
-  /"etag": "\\"[^"]+\\"",(\s*"mtime": "[^"]*",\s*)"size": \d+,(\s*)"path": "([^"]+)"/g,
-  (_match, mtimePart, sizeWhitespace, relPath) => {
-    const content = readFileSync(resolve(dirname(manifestFile), relPath));
-    const etag = `${content.length.toString(16)}-${createHash('sha1').update(content).digest('base64').replace(/=+$/, '')}`;
-    patched += 1;
-    return `"etag": "\\"${etag}\\"",${mtimePart}"size": ${content.length},${sizeWhitespace}"path": "${relPath}"`;
-  },
-);
+const output = source.replace(/\{[^{}]*"etag": "[^{}]*\}/g, (entry) => {
+  const relPath = entry.match(/"path": "([^"]+)"/)?.[1];
+  if (!relPath || !/"size": \d+/.test(entry)) return entry;
+
+  const content = readFileSync(resolve(dirname(manifestFile), relPath));
+  const etag = `${content.length.toString(16)}-${createHash('sha1').update(content).digest('base64').replace(/=+$/, '')}`;
+  patched += 1;
+
+  return entry
+    .replace(/"etag": "\\"[^"]+\\""/, () => `"etag": "\\"${etag}\\""`)
+    .replace(/"size": \d+/, () => `"size": ${content.length}`);
+});
 
 if (patched === 0) {
   console.error(`ERROR: no public asset entries found in ${manifestFile}; the Nitro manifest format may have changed`);
