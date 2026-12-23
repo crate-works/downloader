@@ -18,7 +18,7 @@ A web application for browsing RO-Crate collections hierarchically, selecting fi
 
 ## Prerequisites
 
-- Node.js 22+
+- Node.js 26+
 - pnpm
 - S3 bucket (AWS or S3-compatible, such as Versity Gateway)
 - AWS SES or an SMTP server for sending email

@@ -124,6 +124,8 @@ const ResourceStats = ({ status }: { status: JobStatus }) => (
   </div>
 );
 
+const focusOnMount = (element: HTMLElement | null) => element?.focus();
+
 const StopExportButton = ({ jobId }: { jobId: string }) => {
   const queryClient = useQueryClient();
 
@@ -138,7 +140,13 @@ const StopExportButton = ({ jobId }: { jobId: string }) => {
     <AlertDialog>
       <AlertDialogTrigger
         render={
-          <Button variant="destructive" size="lg" className="w-full" disabled={isPending}>
+          <Button
+            variant="destructive"
+            size="lg"
+            className="w-full data-disabled:pointer-events-none data-disabled:opacity-50"
+            disabled={isPending}
+            focusableWhenDisabled
+          >
             <Octagon className="mr-2 h-4 w-4" />
             Stop Export
           </Button>
@@ -255,7 +263,9 @@ function ExportStatusPage() {
         <Card className="max-w-md w-full">
           <CardHeader className="text-center">
             <Octagon className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
-            <CardTitle>Export Stopped</CardTitle>
+            <CardTitle ref={focusOnMount} tabIndex={-1} className="outline-none">
+              Export Stopped
+            </CardTitle>
           </CardHeader>
           <CardContent className="text-center space-y-4">
             <p className="text-muted-foreground">You stopped this export. No download file was created. You can start a new export at any time.</p>
