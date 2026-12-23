@@ -4,10 +4,8 @@ update:
 autoDedupe: true
 saveTypes: true
 
-allowBuilds:
-  esbuild: true
-  lefthook: true
-  msw: false
+lockfile:
+  includeResolutionSettings: true
 
 trustPolicyExclude:
   - "semver@6.3.1 || 5.7.2" # https://github.com/npm/node-semver/issues/838
@@ -17,3 +15,11 @@ permissions:
     skills: true
   "@tanstack/react-start":
     skills: true
+
+allowBuilds:
+  # Downloads its platform binary.
+  esbuild: true
+  # Installs the git hooks.
+  lefthook: true
+  # Postinstall only copies the service worker file.
+  msw: false
