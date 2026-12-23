@@ -41,6 +41,9 @@ jobs:
       - name: Run knip
         run: pnpm lint:knip
 
+      - name: Run tests
+        run: pnpm test --run
+
   docker-build:
     name: Docker Build Verification
     runs-on: ubuntu-latest
