@@ -1,5 +1,7 @@
 import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router';
-import { useMemo } from 'react';
+import { useSetAtom } from 'jotai';
+import { useHydrateAtoms } from 'jotai/utils';
+import { useEffect, useMemo } from 'react';
 import { z } from 'zod';
 import { LinkedEntityView } from '#/components/browser/LinkedEntityView.tsx';
 import { SelectionSummary } from '#/components/browser/SelectionSummary.tsx';
@@ -14,9 +16,11 @@ import {
   sortSearchParams,
 } from '#/lib/searchModel.ts';
 import { getAuthStatus } from '#/server/functions/auth.ts';
+import { getBlockedMediaTypes } from '#/server/functions/blockedMediaTypes.ts';
 import { getCapabilities } from '#/server/functions/capabilities.ts';
 import { DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS } from '#/shared/constants.ts';
 import type { FacetFilters } from '#/shared/types/search.ts';
+import { blockedMediaTypesAtom } from '#/store/selectionStore.ts';
 
 const browserSearchSchema = z.looseObject({
   q: z.string().min(1).optional(),
@@ -39,7 +43,11 @@ export const Route = createFileRoute('/browser')({
 
     return { user: auth.user };
   },
-  loader: () => getCapabilities(),
+  loader: async () => {
+    const [capabilities, blockedMediaTypes] = await Promise.all([getCapabilities(), getBlockedMediaTypes()]);
+
+    return { capabilities, blockedMediaTypes };
+  },
   staleTime: 5 * 60 * 1000,
   component: BrowserPage,
 });
@@ -47,7 +55,11 @@ export const Route = createFileRoute('/browser')({
 function BrowserPage() {
   const { user } = Route.useRouteContext();
   const navigate = useNavigate();
-  const capabilities = Route.useLoaderData();
+  const { capabilities, blockedMediaTypes } = Route.useLoaderData();
+  // Hydrating only applies the first value, so the effect picks up a later change
+  useHydrateAtoms([[blockedMediaTypesAtom, blockedMediaTypes]]);
+  const setBlockedMediaTypes = useSetAtom(blockedMediaTypesAtom);
+  useEffect(() => setBlockedMediaTypes(blockedMediaTypes), [blockedMediaTypes, setBlockedMediaTypes]);
   const search = Route.useSearch();
   const { q = '', page, pageSize, id } = search;
 

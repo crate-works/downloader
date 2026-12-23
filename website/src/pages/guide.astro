@@ -4,7 +4,7 @@ import Step from '../components/Step.astro';
 import Base from '../layouts/Base.astro';
 ---
 
-<Base title="User guide" description="How to search, filter by quality tier, select files, and receive your download link by email.">
+<Base title="User guide" description="How to search, select files, and receive your download link by email.">
   <header class="border-b border-slate-200 bg-gradient-to-b from-brand-50 to-white">
     <div class="mx-auto max-w-3xl px-4 py-16 sm:px-6">
       <p class="text-sm font-semibold tracking-wide text-brand-600 uppercase">User guide</p>
@@ -36,15 +36,16 @@ import Base from '../layouts/Base.astro';
         />
       </Step>
 
-      <Step n={3} title="Choose your quality tier">
+      <Step n={3} title="See which files you can download">
         <p>
-          Many items exist in more than one format. Pick the
-          <strong class="font-semibold text-slate-700">archival</strong>
-          tier for preservation masters (WAV, MKV, MXF, TIFF), or the
-          <strong class="font-semibold text-slate-700">compressed</strong>
-          tier for smaller everyday copies (MP3). The filter applies as you browse, so you only ever select the versions you want.
+          Some archives keep large original files that can't be downloaded here. They are greyed out and marked
+          <strong class="font-semibold text-slate-700">archival</strong>. You can still select the other copies, such as an MP3 of the same recording.
         </p>
-        <Screenshot src="/screenshots/quality-tier.png" alt="The quality tier filter bar" caption="Switch between archival and compressed formats." />
+        <Screenshot
+          src="/screenshots/quality-tier.png"
+          alt="An item's files, with the archival WAV files greyed out"
+          caption="Archival files are greyed out; the other files can be selected."
+        />
       </Step>
 
       <Step n={4} title="Select files and watch the totals">

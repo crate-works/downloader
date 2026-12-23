@@ -1,9 +1,22 @@
 import { z } from 'zod';
+import { DEFAULT_BLOCKED_MEDIA_TYPES } from '#/shared/constants.ts';
 
 // NOTE: Configuration is loaded at startup time.
 // In TanStack Start context, this runs on the server side.
 
-const emptyAsUnset = <T extends z.ZodType>(schema: T) => z.preprocess((value) => (value === '' ? undefined : value), schema.optional());
+const emptyAsUnset = <T extends z.ZodType>(schema: T) =>
+  z.preprocess((value) => (typeof value === 'string' && value.trim() === '' ? undefined : value), schema.optional());
+
+const MEDIA_TYPE = /^[a-z0-9][\w!#$&^.+-]*\/[a-z0-9][\w!#$&^.+-]*$/;
+
+const mediaTypeList = z
+  .string()
+  .transform((value) => {
+    const entries = value.split(',').map((entry) => entry.trim().toLowerCase());
+
+    return entries.length === 1 && entries[0] === 'none' ? [] : entries;
+  })
+  .pipe(z.array(z.string().regex(MEDIA_TYPE, 'Expected media types such as video/mxf, separated by commas, or none on its own')));
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
@@ -23,6 +36,8 @@ const envSchema = z.object({
   S3_BUCKET: z.string().min(1),
   EMAIL_FROM: z.email(),
   SMTP_URL: emptyAsUnset(z.url({ protocol: /^smtps?$/ })),
+
+  BLOCKED_MEDIA_TYPES: emptyAsUnset(mediaTypeList).transform((mediaTypes) => mediaTypes ?? DEFAULT_BLOCKED_MEDIA_TYPES),
 
   SENTRY_DSN: emptyAsUnset(z.url()),
   SENTRY_ENVIRONMENT: emptyAsUnset(z.string()),

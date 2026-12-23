@@ -15,7 +15,7 @@ type EssenceRowProps = {
 // surfaced directly by search rather than by browsing into its item. The search
 // entity carries no file details (filename/size/mediaType), so we resolve the
 // full RoCrateFile from its parent item's file list (shared, cached fetch) and
-// then render it with the same selection/quality/access behaviour as any file.
+// then render it with the same selection, blocking and access behaviour as any file.
 export const EssenceRow = ({ essence, onCheckboxClick }: EssenceRowProps) => {
   const itemId = essence.memberOf?.id;
   const { isLoading } = useFiles(itemId ?? '', !!itemId);
@@ -23,9 +23,8 @@ export const EssenceRow = ({ essence, onCheckboxClick }: EssenceRowProps) => {
 
   const file = fileMetadata.get(essence.id);
 
-  // Resolved: render the real file row with an Essence badge. Quality-tier
-  // filtering is applied by the parent (as FileList does), so archival essences
-  // are shown-but-disabled, exactly like a file browsed inside its item.
+  // Resolved: render the real file row with an Essence badge. Archival
+  // essences are shown but disabled, exactly like a file browsed inside its item.
   if (file) {
     return (
       <div className="rounded-lg border bg-background px-2 py-1">

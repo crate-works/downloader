@@ -53,6 +53,7 @@ const optional = [
   ['PORT', '7000', 'Server port'],
   ['OIDC_SCOPES', 'public openid profile email', 'OIDC scopes to request'],
   ['AWS_REGION', 'ap-southeast-2', 'AWS region'],
+  ['BLOCKED_MEDIA_TYPES', 'archival formats', "Media types that can't be downloaded, separated by commas, or none to allow them all"],
   ['SENTRY_DSN', '(none)', 'Sentry DSN; error reporting is off unless set'],
   ['SENTRY_ENVIRONMENT', 'NODE_ENV', 'Environment name reported to Sentry'],
   ['SENTRY_TRACES_SAMPLE_RATE', '0', 'Fraction of requests to trace (0–1)'],
@@ -137,6 +138,11 @@ const prerequisites: { name: string; desc: string; href?: string }[] = [
     <section>
       <h2 class="text-2xl font-bold tracking-tight text-slate-900">Optional environment variables</h2>
       <Table columns={optionalColumns} rows={optional} />
+      <p class="mt-4 text-slate-600">
+        By default, <InlineCode>BLOCKED_MEDIA_TYPES</InlineCode>
+        is <InlineCode>audio/wav, audio/x-wav, video/x-matroska, video/matroska, video/mxf, application/mxf, video/x-msvideo, image/tiff</InlineCode>. Blocked
+        files are marked "archival" and can't be selected. This isn't access control: your RO-Crate API decides who can fetch a file.
+      </p>
     </section>
 
     <!-- Compose -->

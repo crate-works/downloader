@@ -26,3 +26,9 @@ A field the archive can order search results by, ascending or descending, beside
 **Linked Entity**:
 The one collection or object a link of the form `/?id=<entity id>` opens the browser at, shown on its own and kept through sign-in.
 _Avoid_: return id, single entity
+
+## Files
+
+**Archival file**:
+A file whose media type this deployment blocks from download, shown with an "archival" badge. The same format can be archival at one archive and not at another.
+_Avoid_: quality tier, master

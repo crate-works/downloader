@@ -1,30 +1,63 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const loadConfig = async (smtpUrl: string | undefined) => {
+const loadConfig = async (env: Record<string, string | undefined>) => {
   vi.resetModules();
-  vi.stubEnv('SMTP_URL', smtpUrl);
+  for (const [name, value] of Object.entries(env)) {
+    vi.stubEnv(name, value);
+  }
   const { config } = await import('./config.ts');
 
   return config;
 };
 
-describe('SMTP_URL validation', () => {
-  beforeEach(() => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    vi.spyOn(process, 'exit').mockImplementation((code) => {
-      throw new Error(`process.exit(${code})`);
-    });
+beforeEach(() => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.spyOn(process, 'exit').mockImplementation((code) => {
+    throw new Error(`process.exit(${code})`);
   });
+});
 
+describe('SMTP_URL validation', () => {
   it.each(['smtp://relay.example.org:587', 'smtps://you%40gmail.com:app-password@smtp.gmail.com:465'])('accepts %s', async (url) => {
-    expect((await loadConfig(url)).SMTP_URL).toBe(url);
+    expect((await loadConfig({ SMTP_URL: url })).SMTP_URL).toBe(url);
   });
 
   it('treats an empty value as unset', async () => {
-    expect((await loadConfig('')).SMTP_URL).toBeUndefined();
+    expect((await loadConfig({ SMTP_URL: '' })).SMTP_URL).toBeUndefined();
   });
 
   it.each(['http://relay.example.org', 'not a url'])('fails start-up for %s', async (url) => {
-    await expect(loadConfig(url)).rejects.toThrow('process.exit(1)');
+    await expect(loadConfig({ SMTP_URL: url })).rejects.toThrow('process.exit(1)');
+  });
+});
+
+describe('BLOCKED_MEDIA_TYPES', () => {
+  it.each([undefined, '', ' '])('blocks the archival formats when it is %j', async (value) => {
+    expect((await loadConfig({ BLOCKED_MEDIA_TYPES: value })).BLOCKED_MEDIA_TYPES).toEqual([
+      'audio/wav',
+      'audio/x-wav',
+      'video/x-matroska',
+      'video/matroska',
+      'video/mxf',
+      'application/mxf',
+      'video/x-msvideo',
+      'image/tiff',
+    ]);
+  });
+
+  it('replaces the default list, ignoring spaces and case', async () => {
+    expect((await loadConfig({ BLOCKED_MEDIA_TYPES: ' Video/MXF , application/vnd.example+xml ' })).BLOCKED_MEDIA_TYPES).toEqual([
+      'video/mxf',
+      'application/vnd.example+xml',
+    ]);
+  });
+
+  it.each(['none', ' None '])('blocks nothing for %j', async (value) => {
+    expect((await loadConfig({ BLOCKED_MEDIA_TYPES: value })).BLOCKED_MEDIA_TYPES).toEqual([]);
+  });
+
+  it.each(['.wav', 'wav', 'video/*', 'none,video/mxf', 'video/mxf,'])('fails start-up for %j, naming the setting', async (value) => {
+    await expect(loadConfig({ BLOCKED_MEDIA_TYPES: value })).rejects.toThrow('process.exit(1)');
+    expect(vi.mocked(console.error).mock.calls.flat().join('\n')).toContain('BLOCKED_MEDIA_TYPES');
   });
 });

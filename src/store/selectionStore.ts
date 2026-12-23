@@ -1,29 +1,23 @@
 import { atom, useAtom, useAtomValue, useSetAtom } from 'jotai';
 import { useCallback } from 'react';
-import { ARCHIVAL_AUDIO_TYPES, ARCHIVAL_IMAGE_TYPES, ARCHIVAL_VIDEO_TYPES, getFileType } from '#/shared/types/file.ts';
+import { DEFAULT_BLOCKED_MEDIA_TYPES } from '#/shared/constants.ts';
 import type { Entity, RoCrateFile } from '#/shared/types/index.ts';
 
 type SelectionStateType = 'full' | 'partial' | 'none';
 
-// Helper function for quality filtering
-const isFileIncludedWithQuality = (file: RoCrateFile): boolean => {
-  // Files without access cannot be selected
-  if (file.access?.content === false) {
-    return false;
-  }
+export const blockedMediaTypesAtom = atom(DEFAULT_BLOCKED_MEDIA_TYPES);
 
-  const fileType = getFileType(file.mediaType);
+const isFileBlockedAtom = atom((get) => {
+  const blockedMediaTypes = new Set(get(blockedMediaTypesAtom));
 
-  if (fileType === 'audio') {
-    return !ARCHIVAL_AUDIO_TYPES.includes(file.mediaType);
-  }
+  return (file: RoCrateFile): boolean => blockedMediaTypes.has(file.mediaType.toLowerCase());
+});
 
-  if (fileType === 'video') {
-    return !ARCHIVAL_VIDEO_TYPES.includes(file.mediaType);
-  }
+const isFileIncludedAtom = atom((get) => {
+  const isFileBlocked = get(isFileBlockedAtom);
 
-  return !ARCHIVAL_IMAGE_TYPES.includes(file.mediaType);
-};
+  return (file: RoCrateFile): boolean => file.access?.content !== false && !isFileBlocked(file);
+});
 
 // Primitive atoms
 const selectedCollectionsAtom = atom(new Set<string>());
@@ -48,13 +42,14 @@ const pendingInfoAtom = atom((get) => ({
 }));
 
 const selectedFilesListAtom = atom((get) => {
+  const isFileIncluded = get(isFileIncludedAtom);
   const selectedFiles = get(selectedFilesAtom);
   const fileMetadata = get(fileMetadataAtom);
   const includedFiles: RoCrateFile[] = [];
 
   selectedFiles.forEach((fileId) => {
     const file = fileMetadata.get(fileId);
-    if (file && isFileIncludedWithQuality(file)) {
+    if (file && isFileIncluded(file)) {
       includedFiles.push(file);
     }
   });
@@ -62,38 +57,13 @@ const selectedFilesListAtom = atom((get) => {
   return includedFiles;
 });
 
-const selectedFileIdsAtom = atom((get) => {
-  const selectedFiles = get(selectedFilesAtom);
-  const fileMetadata = get(fileMetadataAtom);
-  const includedFiles: string[] = [];
+const selectedFileIdsAtom = atom((get) => get(selectedFilesListAtom).map((file) => file.id));
 
-  selectedFiles.forEach((fileId) => {
-    const file = fileMetadata.get(fileId);
-    if (file && isFileIncludedWithQuality(file)) {
-      includedFiles.push(fileId);
-    }
-  });
-
-  return includedFiles;
-});
-
-const totalSelectedSizeAtom = atom((get) => {
-  const selectedFiles = get(selectedFilesAtom);
-  const fileMetadata = get(fileMetadataAtom);
-  let total = 0;
-
-  selectedFiles.forEach((fileId) => {
-    const file = fileMetadata.get(fileId);
-    if (file && isFileIncludedWithQuality(file)) {
-      total += file.size;
-    }
-  });
-
-  return total;
-});
+const totalSelectedSizeAtom = atom((get) => get(selectedFilesListAtom).reduce((total, file) => total + file.size, 0));
 
 // Action atoms
 const selectCollectionAtom = atom(null, (get, set, collectionId: string) => {
+  const isFileIncluded = get(isFileIncludedAtom);
   const selectedCollections = get(selectedCollectionsAtom);
   const expandedCollections = get(expandedCollectionsAtom);
   const pendingCollections = get(pendingCollectionsAtom);
@@ -125,7 +95,7 @@ const selectCollectionAtom = atom(null, (get, set, collectionId: string) => {
       if (existingFileIds) {
         existingFileIds.forEach((fileId) => {
           const file = fileMetadata.get(fileId);
-          if (file && isFileIncludedWithQuality(file)) {
+          if (file && isFileIncluded(file)) {
             newSelectedFiles.add(fileId);
           }
         });
@@ -184,6 +154,7 @@ const deselectCollectionAtom = atom(null, (get, set, collectionId: string) => {
 });
 
 const selectItemAtom = atom(null, (get, set, itemId: string) => {
+  const isFileIncluded = get(isFileIncludedAtom);
   const selectedItems = get(selectedItemsAtom);
   const expandedItems = get(expandedItemsAtom);
   const pendingItems = get(pendingItemsAtom);
@@ -203,7 +174,7 @@ const selectItemAtom = atom(null, (get, set, itemId: string) => {
   if (existingFileIds) {
     existingFileIds.forEach((fileId) => {
       const file = fileMetadata.get(fileId);
-      if (file && isFileIncludedWithQuality(file)) {
+      if (file && isFileIncluded(file)) {
         newSelectedFiles.add(fileId);
       }
     });
@@ -254,12 +225,17 @@ const toggleFileSelectionAtom = atom(null, (get, set, fileId: string) => {
 });
 
 const setFilesSelectedAtom = atom(null, (get, set, { fileIds, selected }: { fileIds: string[]; selected: boolean }) => {
+  const isFileIncluded = get(isFileIncludedAtom);
   const selectedFiles = get(selectedFilesAtom);
+  const fileMetadata = get(fileMetadataAtom);
   const newSet = new Set(selectedFiles);
 
   for (const fileId of fileIds) {
     if (selected) {
-      newSet.add(fileId);
+      const file = fileMetadata.get(fileId);
+      if (!file || isFileIncluded(file)) {
+        newSet.add(fileId);
+      }
     } else {
       newSet.delete(fileId);
     }
@@ -269,6 +245,7 @@ const setFilesSelectedAtom = atom(null, (get, set, { fileIds, selected }: { file
 });
 
 const registerItemsForCollectionAtom = atom(null, (get, set, { collectionId, items }: { collectionId: string; items: Entity[] }) => {
+  const isFileIncluded = get(isFileIncludedAtom);
   const collectionItems = get(collectionItemsAtom);
   const selectedCollections = get(selectedCollectionsAtom);
   const selectedItems = get(selectedItemsAtom);
@@ -300,7 +277,7 @@ const registerItemsForCollectionAtom = atom(null, (get, set, { collectionId, ite
       if (existingFileIds) {
         existingFileIds.forEach((fileId) => {
           const file = fileMetadata.get(fileId);
-          if (file && isFileIncludedWithQuality(file)) {
+          if (file && isFileIncluded(file)) {
             newSelectedFiles.add(fileId);
           }
         });
@@ -319,6 +296,7 @@ const registerItemsForCollectionAtom = atom(null, (get, set, { collectionId, ite
 });
 
 const registerFilesForItemAtom = atom(null, (get, set, { itemId, files }: { itemId: string; files: RoCrateFile[] }) => {
+  const isFileIncluded = get(isFileIncludedAtom);
   const itemFiles = get(itemFilesAtom);
   const selectedItems = get(selectedItemsAtom);
   const selectedFiles = get(selectedFilesAtom);
@@ -336,7 +314,7 @@ const registerFilesForItemAtom = atom(null, (get, set, { itemId, files }: { item
     newPendingItems.delete(itemId);
 
     files.forEach((file) => {
-      if (isFileIncludedWithQuality(file)) {
+      if (isFileIncluded(file)) {
         newSelectedFiles.add(file.id);
       }
     });
@@ -421,6 +399,7 @@ const getCollectionSelectionState = (
   itemFiles: Map<string, string[]>,
   selectedFiles: Set<string>,
   fileMetadata: Map<string, RoCrateFile>,
+  isFileIncluded: (file: RoCrateFile) => boolean,
 ): SelectionStateType => {
   if (!selectedCollections.has(collectionId)) {
     const itemIds = collectionItems.get(collectionId) || [];
@@ -447,7 +426,7 @@ const getCollectionSelectionState = (
 
     return fileIds.every((fileId) => {
       const file = fileMetadata.get(fileId);
-      if (file && !isFileIncludedWithQuality(file)) return true;
+      if (file && !isFileIncluded(file)) return true;
 
       return selectedFiles.has(fileId);
     });
@@ -463,6 +442,7 @@ const getItemSelectionState = (
   itemFiles: Map<string, string[]>,
   selectedFiles: Set<string>,
   fileMetadata: Map<string, RoCrateFile>,
+  isFileIncluded: (file: RoCrateFile) => boolean,
 ): SelectionStateType => {
   if (!selectedItems.has(itemId)) {
     const fileIds = itemFiles.get(itemId) || [];
@@ -482,17 +462,12 @@ const getItemSelectionState = (
 
   const allFilesSelected = fileIds.every((fileId) => {
     const file = fileMetadata.get(fileId);
-    if (file && !isFileIncludedWithQuality(file)) return true;
+    if (file && !isFileIncluded(file)) return true;
 
     return selectedFiles.has(fileId);
   });
 
   return allFilesSelected ? 'full' : 'partial';
-};
-
-// Helper for components
-const isFileIncluded = (file: RoCrateFile): boolean => {
-  return isFileIncludedWithQuality(file);
 };
 
 // Custom hook for convenient access (similar to Zustand's useStore)
@@ -523,6 +498,8 @@ export const useSelectionStore = () => {
   const addFileMetadata = useSetAtom(addFileMetadataAtom);
   const clearSelection = useSetAtom(clearSelectionAtom);
 
+  const isFileBlocked = useAtomValue(isFileBlockedAtom);
+  const isFileIncluded = useAtomValue(isFileIncludedAtom);
   const pendingInfo = useAtomValue(pendingInfoAtom);
   const selectedFilesList = useAtomValue(selectedFilesListAtom);
   const selectedFileIds = useAtomValue(selectedFileIdsAtom);
@@ -565,6 +542,7 @@ export const useSelectionStore = () => {
     getSelectedFiles: () => selectedFilesList,
     getSelectedFileIds: () => selectedFileIds,
     getTotalSelectedSize: () => totalSelectedSize,
+    isFileBlocked,
     isFileIncluded,
     getCollectionSelectionState: (collectionId: string) =>
       getCollectionSelectionState(
@@ -577,7 +555,9 @@ export const useSelectionStore = () => {
         itemFiles,
         selectedFiles,
         fileMetadata,
+        isFileIncluded,
       ),
-    getItemSelectionState: (itemId: string) => getItemSelectionState(itemId, selectedItems, pendingItems, itemFiles, selectedFiles, fileMetadata),
+    getItemSelectionState: (itemId: string) =>
+      getItemSelectionState(itemId, selectedItems, pendingItems, itemFiles, selectedFiles, fileMetadata, isFileIncluded),
   };
 };
