@@ -7,9 +7,6 @@ saveTypes: true
 lockfile:
   includeResolutionSettings: true
 
-trustPolicyExclude:
-  - "semver@6.3.1 || 5.7.2" # https://github.com/npm/node-semver/issues/838
-
 permissions:
   "@tanstack/react-router":
     skills: true
