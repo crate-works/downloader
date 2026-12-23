@@ -4,23 +4,27 @@ import Step from '../components/Step.astro';
 import Base from '../layouts/Base.astro';
 ---
 
-<Base title="User guide" description="How to search, select files, and receive your download link by email.">
+<Base title="User guide" description="How to search, select files, and download them as a zip.">
   <header class="border-b border-slate-200 bg-gradient-to-b from-brand-50 to-white">
     <div class="mx-auto max-w-3xl px-4 py-16 sm:px-6">
       <p class="text-sm font-semibold tracking-wide text-brand-600 uppercase">User guide</p>
       <h1 class="mt-3 text-4xl font-bold tracking-tight text-slate-900">Finding and downloading files</h1>
       <p class="mt-4 text-lg text-slate-600">
-        A walk through the app from signing in to receiving your zip. Your archive's deployment may look slightly different, but the flow is the same.
+        A walk through the app from opening it to receiving your zip. Your archive's deployment may look slightly different, but the flow is the same.
       </p>
     </div>
   </header>
 
   <div class="mx-auto max-w-3xl px-4 py-16 sm:px-6">
     <ol class="relative">
-      <Step n={1} title="Sign in">
+      <Step n={1} title="Open the downloader">
         <p>
-          Open your archive's downloader and sign in. Access uses your institution's single sign-on (OIDC), so you log in with the account you already have — no
-          separate password to manage.
+          Open your archive's downloader and start browsing. Many archives let you download their open files without an account; others take you straight to
+          their login.
+        </p>
+        <p>
+          Signing in uses your archive's or institution's own login, so there is no separate password to manage. You can sign in at any point: you come back to
+          the same search, with your selection kept.
         </p>
       </Step>
 
@@ -41,6 +45,10 @@ import Base from '../layouts/Base.astro';
           Some archives keep large original files that can't be downloaded here. They are greyed out and marked
           <strong class="font-semibold text-slate-700">archival</strong>. You can still select the other copies, such as an MP3 of the same recording.
         </p>
+        <p>
+          Files marked <strong class="font-semibold text-slate-700">Login required</strong> aren't open to everyone. Follow the link to sign in and see whether
+          your account can download them.
+        </p>
         <Screenshot
           src="/screenshots/quality-tier.png"
           alt="An item's files, with the archival WAV files greyed out"
@@ -59,7 +67,11 @@ import Base from '../layouts/Base.astro';
       <Step n={5} title="Request your export">
         <p>
           When you are happy with the selection, request the export. The app queues a background job that downloads your files, zips them, and uploads the
-          archive — you do not need to keep the page open.
+          archive.
+        </p>
+        <p>
+          If you are signed in, you do not need to keep the page open. If you aren't, your download link will only be on the progress page, so keep that page's
+          address, or choose <strong class="font-semibold text-slate-700">Sign in to get it by email</strong> before you export.
         </p>
       </Step>
 
@@ -77,12 +89,13 @@ import Base from '../layouts/Base.astro';
 
       <Step n={7} title="Download your zip">
         <p>
-          When the job finishes you can download the zip straight away, and a secure, time-limited link is also emailed to you in case you have closed the page.
+          When the job finishes you can download the zip straight away. If you were signed in, a secure link is also emailed to you in case you have closed the
+          page. The link lasts 24 hours, and the progress page lasts an hour after the zip is ready.
         </p>
         <Screenshot
           src="/screenshots/email.png"
           alt="The export-complete screen with a download button"
-          caption="Download your zip — a copy of the link is also sent to your email."
+          caption="Download your zip — if you are signed in, a copy of the link is also sent to your email."
         />
       </Step>
     </ol>
@@ -91,7 +104,8 @@ import Base from '../layouts/Base.astro';
       <h2 class="font-semibold text-slate-900">Running your own instance?</h2>
       <p class="mt-2 text-slate-600">
         See the <a href="/self-hosting/" class="font-medium text-brand-600 hover:underline">self-hosting guide</a>
-        for how to deploy the downloader with Docker and connect it to your RO-Crate API, identity provider and AWS account.
+        for how to deploy the downloader with Docker and connect it to your RO-Crate API, identity provider and AWS account. People can download open files
+        without an account unless you set <code>LOGIN_REQUIRED=true</code>, which sends them straight to your login.
       </p>
     </div>
   </div>

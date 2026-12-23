@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
-import { getCookie } from '#/server/services/cookies.ts';
 import * as rocrate from '#/server/services/rocrate.ts';
+import { asVisitor } from '#/server/services/visitor.ts';
 import type { Entity } from '#/shared/types/index.ts';
 
 const collectionMembersSchema = z.object({
@@ -11,7 +11,5 @@ const collectionMembersSchema = z.object({
 export const getCollectionMembers = createServerFn({ method: 'GET' })
   .validator(collectionMembersSchema)
   .handler(async ({ data }): Promise<Entity[]> => {
-    const token = getCookie('access_token');
-
-    return rocrate.getCollectionMembers(data.collectionId, token);
+    return asVisitor((token) => rocrate.getCollectionMembers(data.collectionId, token));
   });

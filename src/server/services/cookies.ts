@@ -17,8 +17,14 @@ type CookieOptions = {
  */
 export const cookiePath = appPath().replace(/\/$/, '') || '/';
 
-/** Entity id a visitor followed a link to, kept across the sign-in round trip. */
-export const LINKED_ENTITY_COOKIE = 'linked_entity';
+// The identity provider only sends people who sign out back to the start page, so this tells it why they are there.
+export const SIGNED_OUT_COOKIE = 'signed_out';
+
+// Set for a moment after a login, so that one whose session doesn't stick isn't started over and over.
+export const LOGGED_IN_COOKIE = 'logged_in';
+
+// One cookie per login, holding the place to return to, so logins in several tabs don't mix.
+export const loginCookie = (state: string): string => `login_${state}`;
 
 /**
  * Parse cookies from a Cookie header string
@@ -28,7 +34,8 @@ const parseCookies = (cookieHeader: string): Record<string, string> => {
 
   cookieHeader.split(';').forEach((cookie) => {
     const [name, ...rest] = cookie.trim().split('=');
-    if (name) {
+    // Browsers send the cookie with the longest path first, so another app's cookie at `/` doesn't replace ours.
+    if (name && !Object.hasOwn(cookies, name)) {
       cookies[name] = rest.join('=');
     }
   });
@@ -63,6 +70,8 @@ export const serializeCookie = (name: string, value: string, options: CookieOpti
 
   return parts.join('; ');
 };
+
+export const clearCookie = (name: string): string => serializeCookie(name, '', { path: cookiePath, maxAge: 0 });
 
 /**
  * Get a cookie value from the current request (for use in server functions)

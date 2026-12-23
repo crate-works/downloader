@@ -3,6 +3,7 @@ import type { JobPhase, JobStatus } from '#/shared/types/index.ts';
 
 type MutableJobState = {
   jobId: string;
+  sendsEmail: boolean;
   phase: JobPhase;
   totalItems: number;
   groupedItems: number;
@@ -53,9 +54,10 @@ const startCleanup = (store: Map<string, MutableJobState>): void => {
   }, CLEANUP_INTERVAL_MS).unref();
 };
 
-export const initJob = (jobId: string, totalFiles: number, totalSize: number): void => {
+export const initJob = (jobId: string, { totalFiles, totalSize, sendsEmail }: { totalFiles: number; totalSize: number; sendsEmail: boolean }): void => {
   getStore().set(jobId, {
     jobId,
+    sendsEmail,
     phase: 'grouping',
     totalItems: 0,
     groupedItems: 0,
@@ -155,6 +157,7 @@ export const getJobStatus = (jobId: string): JobStatus | null => {
 
   const result: JobStatus = {
     jobId: job.jobId,
+    sendsEmail: job.sendsEmail,
     phase: job.phase,
     totalItems: job.totalItems,
     groupedItems: job.groupedItems,

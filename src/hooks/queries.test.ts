@@ -12,13 +12,13 @@ afterEach(() => {
 it('notices within a minute that the sign-in has ended', async () => {
   environmentManager.setIsServer(() => false);
   vi.useFakeTimers();
-  vi.mocked(getAuthStatus).mockResolvedValue({ authenticated: true, user: { sub: 'alice' } });
+  vi.mocked(getAuthStatus).mockResolvedValue({ authenticated: true, user: { sub: 'alice' }, loginRequired: false });
   const observer = new QueryObserver(new QueryClient(), authStatusQueryOptions);
   const unsubscribe = observer.subscribe(() => {});
   await vi.advanceTimersByTimeAsync(1000);
   expect(observer.getCurrentResult().data?.authenticated).toBe(true);
 
-  vi.mocked(getAuthStatus).mockResolvedValue({ authenticated: false });
+  vi.mocked(getAuthStatus).mockResolvedValue({ authenticated: false, loginRequired: false });
   await vi.advanceTimersByTimeAsync(60 * 1000);
   expect(observer.getCurrentResult().data?.authenticated).toBe(false);
 

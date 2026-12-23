@@ -5,10 +5,12 @@ import { CollectionItem } from '#/components/browser/CollectionItem.tsx';
 import { ItemRow } from '#/components/browser/ItemRow.tsx';
 import { MimeTypeFilterBar } from '#/components/browser/MimeTypeFilterBar.tsx';
 import { LoadingSpinner } from '#/components/common/LoadingSpinner.tsx';
+import { LoginLink } from '#/components/common/LoginLink.tsx';
 import { RemovableBadge } from '#/components/common/RemovableBadge.tsx';
 import { linkedEntityQueryOptions } from '#/hooks/queries.ts';
 import { usePagePrefetch } from '#/hooks/usePagePrefetch.ts';
 import { type Entity, isCollection } from '#/shared/types/entity.ts';
+import { useAuthStore } from '#/store/authStore.ts';
 import { useSelectionStore } from '#/store/selectionStore.ts';
 
 type LinkedEntityViewProps = {
@@ -18,6 +20,7 @@ type LinkedEntityViewProps = {
 
 export const LinkedEntityView = ({ id, onShowAll }: LinkedEntityViewProps) => {
   const { data: entity, isLoading, isError, error } = useQuery(linkedEntityQueryOptions(id));
+  const { needsLogin } = useAuthStore();
 
   if (isLoading) {
     return (
@@ -40,6 +43,11 @@ export const LinkedEntityView = ({ id, onShowAll }: LinkedEntityViewProps) => {
     return (
       <div className="py-12 text-center text-muted-foreground">
         <p className="text-lg font-medium">Couldn't find this collection or object</p>
+        {needsLogin && (
+          <p className="text-sm">
+            Some are only shown to people who are signed in. <LoginLink className="text-primary hover:underline">Sign in to look again</LoginLink>
+          </p>
+        )}
         <Link to="/browser" className="text-sm text-primary hover:underline">
           Browse everything
         </Link>

@@ -1,11 +1,12 @@
 import { Link, useSearch } from '@tanstack/react-router';
+import { LoginLink } from '#/components/common/LoginLink.tsx';
 import { SearchBar } from '#/components/search/SearchBar.tsx';
-import { Button } from '#/components/ui/button.tsx';
+import { Button, buttonVariants } from '#/components/ui/button.tsx';
 import { useAuth } from '#/hooks/useAuth.ts';
 import { useLinkedEntityId } from '#/hooks/useLinkedEntityId.ts';
 
 export const Header = () => {
-  const { user, isAuthenticated, isLoading, login, logout } = useAuth();
+  const { user, isAuthenticated, isLoading, canBrowse, logout } = useAuth();
   const { q } = useSearch({ strict: false });
   const linkedEntityId = useLinkedEntityId();
 
@@ -16,7 +17,7 @@ export const Header = () => {
           <Link to="/" className="text-xl font-semibold">
             Collection Downloader
           </Link>
-          {isAuthenticated && !linkedEntityId && <SearchBar initialQuery={typeof q === 'string' ? q : ''} />}
+          {canBrowse && !linkedEntityId && <SearchBar initialQuery={typeof q === 'string' ? q : ''} />}
         </div>
         <nav className="flex items-center gap-4">
           {isLoading ? (
@@ -29,9 +30,7 @@ export const Header = () => {
               </Button>
             </div>
           ) : (
-            <Button variant="outline" size="sm" onClick={login}>
-              Sign in
-            </Button>
+            <LoginLink className={buttonVariants({ variant: 'outline', size: 'sm' })}>Sign in</LoginLink>
           )}
         </nav>
       </div>

@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { createMemoryHistory, createRootRoute, createRouter, RouterContextProvider } from '@tanstack/react-router';
 import { createStore, Provider } from 'jotai';
 import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -51,6 +52,8 @@ const EVERY_FILE = Object.values(FILES)
   .map(({ id }) => id)
   .sort();
 
+const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory({ initialEntries: ['/browser'] }) });
+
 const setup = () => {
   const store = createStore();
   const queryClient = new QueryClient();
@@ -58,7 +61,9 @@ const setup = () => {
   const render = (node: ReactNode) =>
     renderToStaticMarkup(
       <QueryClientProvider client={queryClient}>
-        <Provider store={store}>{node}</Provider>
+        <Provider store={store}>
+          <RouterContextProvider router={router}>{node}</RouterContextProvider>
+        </Provider>
       </QueryClientProvider>,
     );
 

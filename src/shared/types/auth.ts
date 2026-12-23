@@ -7,4 +7,5 @@ export type AuthUser = {
 export type AuthStatus = {
   authenticated: boolean;
   user?: AuthUser | undefined;
+  loginRequired: boolean;
 };

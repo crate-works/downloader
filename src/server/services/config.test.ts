@@ -48,3 +48,19 @@ describe('BLOCKED_MEDIA_TYPES', () => {
     expect(vi.mocked(console.error).mock.calls.flat().join('\n')).toContain('BLOCKED_MEDIA_TYPES');
   });
 });
+
+describe('LOGIN_REQUIRED', () => {
+  it.each([
+    [undefined, false],
+    ['', false],
+    ['false', false],
+    ['true', true],
+  ])('%j means %j', async (value, expected) => {
+    expect((await loadConfig({ LOGIN_REQUIRED: value })).LOGIN_REQUIRED).toBe(expected);
+  });
+
+  it.each(['yes', '1', 'TRUE', 'no'])('fails start-up for %j, naming the setting', async (value) => {
+    await expect(loadConfig({ LOGIN_REQUIRED: value })).rejects.toThrow('process.exit(1)');
+    expect(vi.mocked(console.error).mock.calls.flat().join('\n')).toContain('LOGIN_REQUIRED');
+  });
+});

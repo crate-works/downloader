@@ -1,7 +1,9 @@
-import { atom, type Getter, type Setter, useAtom, useAtomValue, useSetAtom } from 'jotai';
+import { atom, type Getter, getDefaultStore, type Setter, useAtom, useAtomValue, useSetAtom } from 'jotai';
 import { useCallback } from 'react';
+import { appPath } from '#/shared/paths.ts';
 import { isCollection } from '#/shared/types/entity.ts';
 import type { Entity, RoCrateFile } from '#/shared/types/index.ts';
+import { wasSignedInAtom } from '#/store/authStore.ts';
 
 type SelectionStateType = 'full' | 'partial' | 'none';
 
@@ -321,13 +323,120 @@ const addFileMetadataAtom = atom(null, (get, set, files: RoCrateFile[]) => {
   set(fileMetadataAtom, newMap);
 });
 
+const SAVED_SELECTION_KEY = `${appPath()}selection`;
+
+export const forgetSavedSelection = (): void => {
+  if (typeof sessionStorage !== 'undefined') {
+    sessionStorage.removeItem(SAVED_SELECTION_KEY);
+  }
+};
+
 const clearSelectionAtom = atom(null, (_get, set) => {
+  forgetSavedSelection();
   set(selectedCollectionsAtom, new Set());
   set(selectedItemsAtom, new Set());
   set(selectedFilesAtom, new Set());
   set(pendingMembersAtom, new Set());
   set(pendingFilesAtom, new Set());
 });
+
+type SavedSelection = {
+  wasSignedIn: boolean;
+  collections: string[];
+  items: string[];
+  files: RoCrateFile[];
+  expandedCollections: string[];
+  expandedItems: string[];
+  pendingMembers: string[];
+  pendingFiles: string[];
+  collectionMembers: [string, CollectionMembers][];
+  filesByParent: [string, string[]][];
+};
+
+const hasSelectionAtom = atom((get) => [selectedCollectionsAtom, selectedItemsAtom, selectedFilesAtom].some((selected) => get(selected).size > 0));
+
+/** Keep the selection in this tab while the visitor is away logging in. False when the browser can't store it. */
+export const saveSelection = (store = getDefaultStore()): boolean => {
+  try {
+    // Nothing selected here says nothing about an earlier copy: the page after a failed login never had the selection.
+    if (!store.get(hasSelectionAtom)) {
+      return true;
+    }
+
+    const collections = store.get(selectedCollectionsAtom);
+    const items = store.get(selectedItemsAtom);
+    const selectedFiles = store.get(selectedFilesAtom);
+    const fileMetadata = store.get(fileMetadataAtom);
+    // Once a sign-in ends, reloaded files say they are restricted, so their access is left to be loaded again.
+    const files = [...selectedFiles].flatMap((fileId) => {
+      const { access: _access, ...file } = fileMetadata.get(fileId) ?? {};
+
+      return 'id' in file ? [file as RoCrateFile] : [];
+    });
+    const touched = new Set([...collections, ...items, ...files.map((file) => file.memberOf.id)]);
+    const isFileIncluded = store.get(isFileIncludedAtom);
+    const isSelectable = (fileId: string) => {
+      const file = fileMetadata.get(fileId);
+
+      return selectedFiles.has(fileId) || (!!file && isFileIncluded(file));
+    };
+
+    const saved: SavedSelection = {
+      wasSignedIn: store.get(wasSignedInAtom),
+      collections: [...collections],
+      items: [...items],
+      files,
+      expandedCollections: [...store.get(expandedCollectionsAtom)],
+      expandedItems: [...store.get(expandedItemsAtom)],
+      pendingMembers: [...store.get(pendingMembersAtom)],
+      pendingFiles: [...store.get(pendingFilesAtom)],
+      collectionMembers: [...store.get(collectionMembersAtom)].filter(([id, members]) =>
+        [id, ...members.collections, ...members.items].some((memberId) => touched.has(memberId)),
+      ),
+      filesByParent: [...store.get(filesByParentAtom)].filter(([id]) => touched.has(id)).map(([id, fileIds]) => [id, fileIds.filter(isSelectable)]),
+    };
+    sessionStorage.setItem(SAVED_SELECTION_KEY, JSON.stringify(saved));
+
+    return true;
+  } catch (error) {
+    console.error('Failed to keep the selection:', error);
+    forgetSavedSelection();
+
+    return false;
+  }
+};
+
+/** Bring back a selection kept by `saveSelection`, once. */
+export const restoreSelection = (isSignedIn: boolean, store = getDefaultStore()): void => {
+  try {
+    const json = sessionStorage.getItem(SAVED_SELECTION_KEY);
+
+    if (!json || store.get(hasSelectionAtom)) {
+      return;
+    }
+
+    const saved = JSON.parse(json) as SavedSelection;
+
+    // It may hold files only their account can download, so it waits until they are signed in again.
+    if (saved.wasSignedIn && !isSignedIn) {
+      return;
+    }
+
+    forgetSavedSelection();
+    store.set(fileMetadataAtom, new Map([...saved.files.map((file) => [file.id, file] as const), ...store.get(fileMetadataAtom)]));
+    store.set(collectionMembersAtom, new Map([...saved.collectionMembers, ...store.get(collectionMembersAtom)]));
+    store.set(filesByParentAtom, new Map([...saved.filesByParent, ...store.get(filesByParentAtom)]));
+    store.set(expandedCollectionsAtom, new Set([...saved.expandedCollections, ...store.get(expandedCollectionsAtom)]));
+    store.set(expandedItemsAtom, new Set([...saved.expandedItems, ...store.get(expandedItemsAtom)]));
+    store.set(pendingMembersAtom, new Set(saved.pendingMembers));
+    store.set(pendingFilesAtom, new Set(saved.pendingFiles));
+    store.set(selectedCollectionsAtom, new Set(saved.collections));
+    store.set(selectedItemsAtom, new Set(saved.items));
+    store.set(selectedFilesAtom, new Set(saved.files.map(({ id }) => id)));
+  } catch (error) {
+    console.error('Failed to bring back the selection:', error);
+  }
+};
 
 const itemSelectionStateAtom = atom((get) => {
   const selectedItems = get(selectedItemsAtom);

@@ -12,6 +12,7 @@ export const TERMINAL_PHASES: ReadonlySet<JobPhase> = new Set<JobPhase>(['comple
 
 export type JobStatus = {
   jobId: string;
+  sendsEmail: boolean;
   phase: JobPhase;
   totalItems: number;
   groupedItems: number;
@@ -31,7 +32,7 @@ export type ExportJobMessage = {
   jobId: string;
   files: ExportFileInfo[];
   items: ExportItemInfo[];
-  email: string;
-  accessToken: string;
+  email?: string | undefined;
+  accessToken?: string | undefined;
   requestedAt: string;
 };

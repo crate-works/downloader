@@ -1,9 +1,9 @@
 // Single source of truth for cross-page values. Update VERSION when the app
 // releases (it mirrors the root package.json version).
 export const SITE_NAME = 'Collection Downloader';
-export const SITE_TAGLINE = 'Browse RO-Crate archives and download what you need, by email.';
+export const SITE_TAGLINE = 'Browse RO-Crate archives and download what you need.';
 export const SITE_DESCRIPTION =
-  'A web app for browsing RO-Crate collections hierarchically, selecting files, and requesting zip downloads delivered via email. Built for PARADISEC and other RO-Crate archives.';
+  'A web app for browsing RO-Crate collections hierarchically, selecting files, and downloading them as a zip. Built for PARADISEC and other RO-Crate archives.';
 
 export const DOMAIN = 'downloader.crate-works.org';
 export const GITHUB_URL = 'https://github.com/crate-works/downloader';

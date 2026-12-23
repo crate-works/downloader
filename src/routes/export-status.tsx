@@ -14,6 +14,7 @@ import {
 } from '#/components/ui/alert-dialog.tsx';
 import { Button, buttonVariants } from '#/components/ui/button.tsx';
 import { Card, CardContent, CardHeader, CardTitle } from '#/components/ui/card.tsx';
+import { checkLogin } from '#/lib/login.ts';
 import { cancelExport, getJobStatus } from '#/server/functions/export.ts';
 import { formatFileSize } from '#/shared/formatters.ts';
 import { TERMINAL_PHASES } from '#/shared/types/export.ts';
@@ -25,6 +26,7 @@ const searchSchema = z.object({
 
 export const Route = createFileRoute('/export-status')({
   validateSearch: (search) => searchSchema.parse(search),
+  beforeLoad: checkLogin,
   component: ExportStatusPage,
 });
 
@@ -223,7 +225,11 @@ function ExportStatusPage() {
                   <Download className="h-4 w-4 mr-2" />
                   Download Zip
                 </a>
-                <p className="text-xs text-muted-foreground mt-2">This link expires in 24 hours. A copy has also been sent to your email.</p>
+                <p className="text-xs text-muted-foreground mt-2">
+                  {status.sendsEmail
+                    ? 'This link expires in 24 hours. A copy has also been sent to your email.'
+                    : "Keep this page's address: the link is only here, and this page lasts an hour after the zip is ready."}
+                </p>
               </div>
             )}
             <div className="text-center">
@@ -290,11 +296,15 @@ function ExportStatusPage() {
         <CardContent className="space-y-5">
           <div className="flex items-start gap-2 rounded-md border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800">
             <Info className="h-4 w-4 mt-0.5 shrink-0" />
-            <span>You can safely close this page. An email will be sent when your download is ready.</span>
+            <span>
+              {status.sendsEmail
+                ? 'You can safely close this page. An email will be sent when your download is ready.'
+                : "Keep this page's address: your download link will only appear here. This page lasts an hour after the zip is ready."}
+            </span>
           </div>
 
           <div className="space-y-2">
-            {PHASE_ORDER.filter((p) => p !== 'complete').map((phase) => (
+            {PHASE_ORDER.filter((p) => p !== 'complete' && (p !== 'emailing' || status.sendsEmail)).map((phase) => (
               <PhaseStepperItem key={phase} phase={phase} currentPhase={status.phase} />
             ))}
           </div>

@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { createMemoryHistory, createRootRoute, createRouter, RouterContextProvider } from '@tanstack/react-router';
 import { createStore, Provider } from 'jotai';
 import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -12,6 +13,7 @@ import { useSelectionStore } from '#/store/selectionStore.ts';
 import { EssenceRow } from './EssenceRow.tsx';
 import { FileList } from './FileList.tsx';
 import { FileRow } from './FileRow.tsx';
+import { SelectionSummary } from './SelectionSummary.tsx';
 
 const ITEM_ID = 'https://example.org/item';
 const APPLY_URL = 'https://rems.example.org/apply-for?resource=restricted';
@@ -30,6 +32,12 @@ const file = (filename: string, access: RoCrateFile['access']): RoCrateFile => (
 const OPEN = file('open.csv', { content: true });
 const APPLIABLE = file('appliable.csv', { content: false, contentAuthorizationUrl: APPLY_URL });
 const RESTRICTED = file('restricted.csv', { content: false });
+
+const router = createRouter({
+  routeTree: createRootRoute(),
+  history: createMemoryHistory({ initialEntries: ['/browser?q=songs&page=3'] }),
+});
+const LOGIN_HREF = `/api/auth/login?returnTo=${encodeURIComponent('/browser?q=songs&page=3')}`;
 
 const Prepare = ({ user, files }: { user: AuthUser | null | undefined; files: RoCrateFile[] }) => {
   const { setUser } = useAuthStore();
@@ -51,7 +59,9 @@ const setup = (user: AuthUser | null | undefined, files: RoCrateFile[] = []) => 
   const render = (node: ReactNode) =>
     renderToStaticMarkup(
       <QueryClientProvider client={queryClient}>
-        <Provider store={store}>{node}</Provider>
+        <Provider store={store}>
+          <RouterContextProvider router={router}>{node}</RouterContextProvider>
+        </Provider>
       </QueryClientProvider>,
     );
 
@@ -79,11 +89,12 @@ describe('a restricted file', () => {
     expect(applyLink(html)).toBeUndefined();
   });
 
-  it('asks someone whose sign-in has ended to log in', () => {
+  it('links someone signed out to the login, coming back to the same place', () => {
     const html = setup(null)(<FileRow file={APPLIABLE} />);
 
     expect(html).toContain('Login required');
-    expect(applyLink(html)).toBeUndefined();
+    expect(applyLink(html)).toContain(`href="${LOGIN_HREF}"`);
+    expect(html).toMatch(/<input[^>]* disabled=""/);
   });
 
   it('does not ask for a login while the sign-in status is loading', () => {
@@ -122,5 +133,58 @@ describe('the notice above the file list', () => {
     [null, [APPLIABLE, OPEN], '1 file requires login to download'],
   ])('for %o', (user, files, notice) => {
     expect(setup(user, files)(<FileList parentId={ITEM_ID} />)).toContain(`<span>${notice}</span>`);
+  });
+});
+
+const SelectOpenFile = () => {
+  useSelectionStore().setFilesSelected([OPEN.id], true);
+
+  return null;
+};
+
+describe('the export bar', () => {
+  const bar = (...users: (AuthUser | null)[]) => {
+    const render = setup(undefined, [OPEN]);
+    render(<SelectOpenFile />);
+    for (const user of users) {
+      render(<Prepare user={user} files={[]} />);
+    }
+
+    return render(<SelectionSummary />);
+  };
+
+  it('tells someone signed out where the link will be, and offers a login', () => {
+    const html = bar(null);
+
+    expect(html).toContain('the download link will only be on the progress page');
+    expect(html).toContain('Sign in to get it by email');
+    expect(applyLink(html)).toContain(`href="${LOGIN_HREF}"`);
+    expect(html).toContain('Export</button>');
+  });
+
+  it('says nothing about it to someone signed in', () => {
+    const html = bar(ALICE);
+
+    expect(html).toContain('Export</button>');
+    expect(html).not.toMatch(/progress page|Sign in/);
+  });
+
+  it('offers a new sign-in instead of an export once a sign-in has ended', () => {
+    const html = bar(ALICE, null);
+
+    expect(html).toContain('Your sign-in has ended');
+    expect(html).toContain('Sign in again');
+    expect(html).not.toContain('Export</button>');
+  });
+
+  it('notices a sign-in that ended before the first check of it', () => {
+    const render = setup(null, [OPEN]);
+    render(<SelectOpenFile />);
+
+    expect(render(<SelectionSummary user={ALICE} />)).toContain('Your sign-in has ended');
+  });
+
+  it('goes back to normal when they sign in again', () => {
+    expect(bar(ALICE, null, ALICE)).not.toContain('Your sign-in has ended');
   });
 });

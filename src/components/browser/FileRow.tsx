@@ -1,6 +1,7 @@
 import { ExternalLink, File, Lock, Music, Video } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { FileSize } from '#/components/common/FileSize.tsx';
+import { LoginLink } from '#/components/common/LoginLink.tsx';
 import { Checkbox } from '#/components/ui/checkbox.tsx';
 import type { RangeCheckboxClick } from '#/hooks/useRangeSelect.ts';
 import { cn } from '#/lib/utils.ts';
@@ -24,7 +25,16 @@ const AccessBadge = ({ file }: { file: RoCrateFile }) => {
   const { needsLogin } = useAuthStore();
   const applyUrl = file.access?.contentAuthorizationUrl;
 
-  if (!needsLogin && applyUrl) {
+  if (needsLogin) {
+    return (
+      <LoginLink aria-label={`Login required for ${file.filename}`} className={cn(ACCESS_BADGE, 'hover:underline')}>
+        <Lock className="h-3 w-3" />
+        Login required
+      </LoginLink>
+    );
+  }
+
+  if (applyUrl) {
     return (
       <a href={applyUrl} target="_blank" rel="noopener" aria-label={`Apply for access to ${file.filename}`} className={cn(ACCESS_BADGE, 'hover:underline')}>
         <Lock className="h-3 w-3" />
@@ -37,7 +47,7 @@ const AccessBadge = ({ file }: { file: RoCrateFile }) => {
   return (
     <span className={ACCESS_BADGE}>
       <Lock className="h-3 w-3" />
-      {needsLogin ? 'Login required' : 'Access restricted'}
+      Access restricted
     </span>
   );
 };

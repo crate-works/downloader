@@ -1,29 +1,23 @@
 import { createServerFn } from '@tanstack/react-start';
-import { getCookie } from '#/server/services/cookies.ts';
-import type { AuthStatus, AuthUser } from '#/shared/types/auth.ts';
+import { deleteCookie } from '@tanstack/react-start/server';
+import { config } from '#/server/services/config.ts';
+import { cookiePath, getCookie, SIGNED_OUT_COOKIE } from '#/server/services/cookies.ts';
+import { getSession } from '#/server/services/session.ts';
+import type { AuthStatus } from '#/shared/types/auth.ts';
 
 export const getAuthStatus = createServerFn({ method: 'GET' }).handler(async (): Promise<AuthStatus> => {
-  const accessToken = getCookie('access_token');
-  const userInfo = getCookie('user_info');
+  const session = await getSession();
 
-  if (!accessToken || !userInfo) {
-    return { authenticated: false };
+  return { authenticated: !!session, user: session?.user, loginRequired: config.LOGIN_REQUIRED };
+});
+
+// Answers yes once.
+export const takeSignedOut = createServerFn({ method: 'GET' }).handler((): boolean => {
+  if (!getCookie(SIGNED_OUT_COOKIE)) {
+    return false;
   }
 
-  try {
-    const user = JSON.parse(userInfo) as AuthUser;
+  deleteCookie(SIGNED_OUT_COOKIE, { path: cookiePath });
 
-    return {
-      authenticated: true,
-      user: {
-        sub: user.sub,
-        email: user.email,
-        name: user.name,
-      },
-    };
-  } catch (error) {
-    console.error('Failed to parse user info:', error);
-
-    return { authenticated: false };
-  }
+  return true;
 });
