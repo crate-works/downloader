@@ -5,7 +5,7 @@ A web application for browsing RO-Crate collections hierarchically, selecting fi
 ## Features
 
 - **Hierarchical Browser:** Navigate Collections → Items → Files with expand/collapse
-- **Blocked Media Types:** Stop archival formats (WAV, MKV, AVI, MXF and TIFF by default) from being downloaded
+- **Blocked Media Types:** Stop chosen formats, such as WAV or MXF, from being downloaded
 - **File Size Tracking:** View sizes at file, item, and collection levels with running totals
 - **Background Export:** Selected files are zipped and uploaded to S3, with download link emailed
 
@@ -199,7 +199,7 @@ The application is published as a Docker image to GitHub Container Registry.
 | `AWS_REGION`                | `ap-southeast-2`              | AWS region                                                                            |
 | `AWS_ENDPOINT_URL_S3`       | _(AWS S3)_                    | Endpoint of an S3-compatible store, e.g. Versity Gateway                              |
 | `SMTP_URL`                  | _(none)_                      | `smtp://` or `smtps://` URL to send email via SMTP instead of SES; see [SMTP](#smtp)  |
-| `BLOCKED_MEDIA_TYPES`       | archival formats              | Media types that can't be downloaded; see [Blocked media types](#blocked-media-types) |
+| `BLOCKED_MEDIA_TYPES`       | _(none)_                      | Media types that can't be downloaded; see [Blocked media types](#blocked-media-types) |
 | `SENTRY_DSN`                | _(none)_                      | Sentry DSN for server and browser errors; off unless set                              |
 | `SENTRY_ENVIRONMENT`        | value of `NODE_ENV`           | Environment name reported to Sentry                                                   |
 | `SENTRY_TRACES_SAMPLE_RATE` | `0`                           | Fraction of requests to send as performance traces (`0` to `1`)                       |
@@ -209,9 +209,12 @@ The application is published as a Docker image to GitHub Container Registry.
 Files whose media type is in `BLOCKED_MEDIA_TYPES` are marked "archival" and can't be selected. Use it for formats that are expensive to
 retrieve, such as those kept in cold storage. It isn't access control: the RO-Crate API decides who can fetch a file.
 
-- Unset or empty blocks the default list: `audio/wav`, `audio/x-wav`, `video/x-matroska`, `video/matroska`, `video/mxf`, `application/mxf`, `video/x-msvideo`, `image/tiff`
-- A comma-separated list replaces the default, e.g. `video/mxf,application/mxf`. List every name your API uses for a format.
-- `none` blocks nothing
+Nothing is blocked by default. Set a comma-separated list, naming every media type your API uses for a format. To block WAV, MKV, AVI, MXF
+and TIFF, as versions before this setting did:
+
+```bash
+BLOCKED_MEDIA_TYPES=audio/wav,audio/x-wav,video/x-matroska,video/matroska,video/mxf,application/mxf,video/x-msvideo,image/tiff
+```
 
 #### AWS Credentials
 

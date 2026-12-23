@@ -1,11 +1,10 @@
 import { atom, useAtom, useAtomValue, useSetAtom } from 'jotai';
 import { useCallback } from 'react';
-import { DEFAULT_BLOCKED_MEDIA_TYPES } from '#/shared/constants.ts';
 import type { Entity, RoCrateFile } from '#/shared/types/index.ts';
 
 type SelectionStateType = 'full' | 'partial' | 'none';
 
-export const blockedMediaTypesAtom = atom(DEFAULT_BLOCKED_MEDIA_TYPES);
+export const blockedMediaTypesAtom = atom<string[]>([]);
 
 const isFileBlockedAtom = atom((get) => {
   const blockedMediaTypes = new Set(get(blockedMediaTypesAtom));

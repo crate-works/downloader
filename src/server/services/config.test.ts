@@ -32,31 +32,18 @@ describe('SMTP_URL validation', () => {
 });
 
 describe('BLOCKED_MEDIA_TYPES', () => {
-  it.each([undefined, '', ' '])('blocks the archival formats when it is %j', async (value) => {
-    expect((await loadConfig({ BLOCKED_MEDIA_TYPES: value })).BLOCKED_MEDIA_TYPES).toEqual([
-      'audio/wav',
-      'audio/x-wav',
-      'video/x-matroska',
-      'video/matroska',
-      'video/mxf',
-      'application/mxf',
-      'video/x-msvideo',
-      'image/tiff',
-    ]);
+  it.each([undefined, '', ' '])('blocks nothing when it is %j', async (value) => {
+    expect((await loadConfig({ BLOCKED_MEDIA_TYPES: value })).BLOCKED_MEDIA_TYPES).toEqual([]);
   });
 
-  it('replaces the default list, ignoring spaces and case', async () => {
+  it('blocks the listed types, ignoring spaces and case', async () => {
     expect((await loadConfig({ BLOCKED_MEDIA_TYPES: ' Video/MXF , application/vnd.example+xml ' })).BLOCKED_MEDIA_TYPES).toEqual([
       'video/mxf',
       'application/vnd.example+xml',
     ]);
   });
 
-  it.each(['none', ' None '])('blocks nothing for %j', async (value) => {
-    expect((await loadConfig({ BLOCKED_MEDIA_TYPES: value })).BLOCKED_MEDIA_TYPES).toEqual([]);
-  });
-
-  it.each(['.wav', 'wav', 'video/*', 'none,video/mxf', 'video/mxf,'])('fails start-up for %j, naming the setting', async (value) => {
+  it.each(['.wav', 'wav', 'video/*', 'none', 'video/mxf,'])('fails start-up for %j, naming the setting', async (value) => {
     await expect(loadConfig({ BLOCKED_MEDIA_TYPES: value })).rejects.toThrow('process.exit(1)');
     expect(vi.mocked(console.error).mock.calls.flat().join('\n')).toContain('BLOCKED_MEDIA_TYPES');
   });

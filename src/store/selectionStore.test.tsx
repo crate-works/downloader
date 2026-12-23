@@ -69,9 +69,9 @@ const setupWithFiles = (blockedMediaTypes?: string[]) => {
 };
 
 const cases = [
-  { name: 'the default list', blocked: undefined, selectable: ['a.mp3', 'a.txt'] },
+  { name: 'WAV and MXF blocked', blocked: ['audio/x-wav', 'video/mxf'], selectable: ['a.mp3', 'a.txt'] },
   { name: 'only MXF blocked', blocked: ['video/mxf', 'application/mxf'], selectable: ['a.wav', 'a.mp3', 'a.txt'] },
-  { name: 'nothing blocked', blocked: [], selectable: ['a.wav', 'a.mxf', 'a.mp3', 'a.txt'] },
+  { name: 'the default', blocked: undefined, selectable: ['a.wav', 'a.mxf', 'a.mp3', 'a.txt'] },
 ];
 
 describe.each(cases)('selecting files with $name', ({ blocked, selectable }) => {
@@ -128,7 +128,7 @@ describe.each(cases)('selecting files with $name', ({ blocked, selectable }) => 
 });
 
 it('ignores the case of the media type the archive reports', () => {
-  expect(setup().read().isFileIncluded(file('a.wav', 'audio/WAV'))).toBe(false);
+  expect(setup(['audio/wav']).read().isFileIncluded(file('a.wav', 'audio/WAV'))).toBe(false);
 });
 
 describe('the badge', () => {
@@ -139,12 +139,10 @@ describe('the badge', () => {
   };
 
   it.each([
-    { blocked: undefined, mediaType: 'audio/x-wav', expected: 'archival' },
-    { blocked: undefined, mediaType: 'image/tiff', expected: 'archival' },
-    { blocked: undefined, mediaType: 'audio/mpeg', expected: 'presentation' },
-    { blocked: undefined, mediaType: 'text/plain', expected: undefined },
-    { blocked: [], mediaType: 'audio/x-wav', expected: 'presentation' },
-    { blocked: [], mediaType: 'image/tiff', expected: undefined },
+    { blocked: undefined, mediaType: 'audio/x-wav', expected: 'presentation' },
+    { blocked: undefined, mediaType: 'image/tiff', expected: undefined },
+    { blocked: ['audio/x-wav'], mediaType: 'audio/x-wav', expected: 'archival' },
+    { blocked: ['audio/x-wav'], mediaType: 'audio/mpeg', expected: 'presentation' },
     { blocked: ['text/plain'], mediaType: 'text/plain', expected: 'archival' },
   ])('is $expected for $mediaType when $blocked is blocked', ({ blocked, mediaType, expected }) => {
     expect(badge(blocked, mediaType)).toBe(expected);
