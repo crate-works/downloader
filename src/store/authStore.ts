@@ -8,6 +8,8 @@ const isLoadingAtom = atom(true);
 // Derived atoms
 const isAuthenticatedAtom = atom((get) => get(userAtom) !== null);
 
+const needsLoginAtom = atom((get) => !get(isLoadingAtom) && !get(isAuthenticatedAtom));
+
 // Action atoms
 const setUserAtom = atom(null, (_get, set, user: AuthUser | null) => {
   set(userAtom, user);
@@ -28,6 +30,7 @@ export const useAuthStore = () => {
   const user = useAtomValue(userAtom);
   const isAuthenticated = useAtomValue(isAuthenticatedAtom);
   const isLoading = useAtomValue(isLoadingAtom);
+  const needsLogin = useAtomValue(needsLoginAtom);
 
   const setUser = useSetAtom(setUserAtom);
   const setLoading = useSetAtom(setLoadingAtom);
@@ -37,6 +40,7 @@ export const useAuthStore = () => {
     user,
     isAuthenticated,
     isLoading,
+    needsLogin,
     setUser,
     setLoading,
     logout,

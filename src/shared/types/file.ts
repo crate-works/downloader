@@ -4,6 +4,7 @@ type FileType = 'audio' | 'video' | 'other';
 
 type FileAccess = {
   content: boolean;
+  contentAuthorizationUrl?: string | undefined;
 };
 
 export type EntityRef = {

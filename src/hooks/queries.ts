@@ -1,4 +1,5 @@
 import { queryOptions, skipToken } from '@tanstack/react-query';
+import { getAuthStatus } from '#/server/functions/auth.ts';
 import { getItemsInCollection } from '#/server/functions/collections.ts';
 import { findLinkedEntity } from '#/server/functions/entity.ts';
 import { getFilesInItem } from '#/server/functions/items.ts';
@@ -9,6 +10,16 @@ import { searchEntities } from '#/server/functions/search.ts';
 // Keeping the keys and staleTime in one place is what lets a prefetched page
 // satisfy the later lazy reads without a refetch.
 const STALE_TIME = 5 * 60 * 1000;
+
+const AUTH_CHECK_INTERVAL = 60 * 1000;
+
+export const authStatusQueryOptions = queryOptions({
+  queryKey: ['auth', 'status'],
+  queryFn: () => getAuthStatus(),
+  retry: false,
+  staleTime: AUTH_CHECK_INTERVAL,
+  refetchInterval: AUTH_CHECK_INTERVAL,
+});
 
 export const itemsQueryOptions = (collectionId: string) => ({
   queryKey: ['items', collectionId] as const,

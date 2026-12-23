@@ -7,6 +7,7 @@ import { useFiles } from '#/hooks/useFiles.ts';
 import { useRangeSelect } from '#/hooks/useRangeSelect.ts';
 import { DEFAULT_FILE_SORT, FILE_SORT_OPTIONS, type FileSortKey, sortFiles } from '#/lib/sort.ts';
 import type { RoCrateFile } from '#/shared/types/index.ts';
+import { useAuthStore } from '#/store/authStore.ts';
 import { useSelectionStore } from '#/store/selectionStore.ts';
 import { FileRow } from './FileRow.tsx';
 
@@ -17,6 +18,7 @@ type FileListProps = {
 export const FileList = ({ itemId }: FileListProps) => {
   const { data, isLoading, error } = useFiles(itemId, true);
   const { isFileIncluded, selectedFiles, setFilesSelected } = useSelectionStore();
+  const { needsLogin } = useAuthStore();
   const [sort, setSort] = useState<FileSortKey>(DEFAULT_FILE_SORT);
 
   const { allFiles, includedCount, totalSize, selectedSize, restrictedCount } = useMemo(() => {
@@ -71,7 +73,9 @@ export const FileList = ({ itemId }: FileListProps) => {
         <div className="flex items-center gap-2 text-xs text-amber-700 bg-amber-50 dark:bg-amber-950 dark:text-amber-300 px-2 py-1.5 rounded mb-2">
           <Lock className="h-3 w-3" />
           <span>
-            {restrictedCount} file{restrictedCount !== 1 ? 's require' : ' requires'} login to download
+            {needsLogin
+              ? `${restrictedCount} ${restrictedCount === 1 ? 'file requires' : 'files require'} login to download`
+              : `${restrictedCount} ${restrictedCount === 1 ? 'file is' : 'files are'} restricted`}
           </span>
         </div>
       )}
