@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ENTITY_TYPE } from '#/shared/types/entity.ts';
 
 const capabilities = { search: { sorts: {}, facets: { inLanguage: { label: 'Language' } }, filters: { inLanguage: { type: 'string' } } } };
 
@@ -71,5 +72,29 @@ describe('getCapabilities', () => {
     await expect(getCapabilities()).rejects.toThrow('503');
     expect(await getCapabilities()).toEqual(capabilities);
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('getCollectionMembers', () => {
+  const entity = (id: string, type: string) => ({ id, name: id, entityType: type });
+  const members = [entity('sub', ENTITY_TYPE.collection), entity('object', ENTITY_TYPE.object), entity('readme', ENTITY_TYPE.mediaObject)];
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it('returns sub-collections and objects from every page', async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      const offset = Number(new URL(url).searchParams.get('offset'));
+
+      return new Response(JSON.stringify({ total: members.length, entities: members.slice(offset, offset + 2) }));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const { getCollectionMembers } = await loadService();
+
+    expect((await getCollectionMembers('top')).map(({ id }) => id)).toEqual(['sub', 'object']);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(new URL(fetchMock.mock.calls[0]?.[0] ?? '').searchParams.get('memberOf')).toBe('top');
   });
 });

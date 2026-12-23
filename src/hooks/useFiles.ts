@@ -3,20 +3,20 @@ import { useEffect } from 'react';
 import { useSelectionStore } from '#/store/selectionStore.ts';
 import { filesQueryOptions } from './queries.ts';
 
-export const useFiles = (itemId: string, enabled = true) => {
-  const { addFileMetadata, registerFilesForItem } = useSelectionStore();
+export const useFiles = (parentId: string, enabled = true) => {
+  const { addFileMetadata, registerFiles } = useSelectionStore();
 
   const query = useQuery({
-    ...filesQueryOptions(itemId),
-    enabled: enabled && !!itemId,
+    ...filesQueryOptions(parentId),
+    enabled: enabled && !!parentId,
   });
 
   useEffect(() => {
     if (query.data) {
       addFileMetadata(query.data);
-      registerFilesForItem(itemId, query.data);
+      registerFiles(parentId, query.data);
     }
-  }, [query.data, itemId, addFileMetadata, registerFilesForItem]);
+  }, [query.data, parentId, addFileMetadata, registerFiles]);
 
   return query;
 };

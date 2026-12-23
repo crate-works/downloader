@@ -121,6 +121,6 @@ describe('the notice above the file list', () => {
     [null, [APPLIABLE, RESTRICTED, OPEN], '2 files require login to download'],
     [null, [APPLIABLE, OPEN], '1 file requires login to download'],
   ])('for %o', (user, files, notice) => {
-    expect(setup(user, files)(<FileList itemId={ITEM_ID} />)).toContain(`<span>${notice}</span>`);
+    expect(setup(user, files)(<FileList parentId={ITEM_ID} />)).toContain(`<span>${notice}</span>`);
   });
 });

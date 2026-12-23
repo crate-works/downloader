@@ -1,3 +1,4 @@
+import { isCollection, isObject } from '#/shared/types/entity.ts';
 import type {
   Capabilities,
   Entity,
@@ -118,16 +119,14 @@ const fetchAllPages = async <TPage extends { total: number }, TItem>(
   return all;
 };
 
-export const getItemsInCollection = (collectionId: string, token?: string): Promise<Entity[]> =>
-  fetchAllPages<PaginatedEntitiesResponse<Entity>, Entity>(
-    '/entities',
-    (page) => page.entities,
-    { memberOf: collectionId, entityType: 'http://pcdm.org/models#Object' },
-    token,
-  );
+export const getCollectionMembers = async (collectionId: string, token?: string): Promise<Entity[]> => {
+  const members = await fetchAllPages<PaginatedEntitiesResponse<Entity>, Entity>('/entities', (page) => page.entities, { memberOf: collectionId }, token);
 
-export const getFilesInItem = (itemId: string, token?: string): Promise<RoCrateFile[]> =>
-  fetchAllPages<PaginatedFilesResponse<RoCrateFile>, RoCrateFile>('/files', (page) => page.files, { memberOf: itemId }, token);
+  return members.filter((member) => isCollection(member) || isObject(member));
+};
+
+export const getFiles = (parentId: string, token?: string): Promise<RoCrateFile[]> =>
+  fetchAllPages<PaginatedFilesResponse<RoCrateFile>, RoCrateFile>('/files', (page) => page.files, { memberOf: parentId }, token);
 
 export const getEntity = async (id: string, token?: string): Promise<Entity> => {
   return fetchFromApi<Entity>(`/entity/${encodeURIComponent(id)}`, { token });

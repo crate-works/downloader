@@ -63,7 +63,7 @@ const setup = (blockedMediaTypes?: string[]) => {
 const setupWithFiles = (blockedMediaTypes?: string[]) => {
   const context = setup(blockedMediaTypes);
   context.read().addFileMetadata(FILES);
-  context.read().registerFilesForItem('item', FILES);
+  context.read().registerFiles('item', FILES);
 
   return context;
 };
@@ -86,7 +86,7 @@ describe.each(cases)('selecting files with $name', ({ blocked, selectable }) => 
 
   it('selects the allowed files of a collection', () => {
     const { read } = setupWithFiles(blocked);
-    read().registerItemsForCollection('collection', [{ id: 'item' } as Entity]);
+    read().registerCollectionMembers('collection', [{ id: 'item' } as Entity]);
     read().selectCollection('collection');
 
     expect(read().getSelectedFileIds()).toEqual(selectable);

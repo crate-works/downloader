@@ -2,6 +2,12 @@
 
 A web app for finding and downloading Entities from an archive through its RO-Crate API.
 
+## Collections
+
+**Sub-collection**:
+A collection inside another collection, at any depth. Ticking a collection includes its sub-collections.
+_Avoid_: child collection, nested collection
+
 ## Search
 
 **Capabilities**:

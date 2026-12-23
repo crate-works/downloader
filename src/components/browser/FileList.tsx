@@ -12,11 +12,11 @@ import { useSelectionStore } from '#/store/selectionStore.ts';
 import { FileRow } from './FileRow.tsx';
 
 type FileListProps = {
-  itemId: string;
+  parentId: string;
 };
 
-export const FileList = ({ itemId }: FileListProps) => {
-  const { data, isLoading, error } = useFiles(itemId, true);
+export const FileList = ({ parentId }: FileListProps) => {
+  const { data, isLoading, error } = useFiles(parentId, true);
   const { isFileIncluded, selectedFiles, setFilesSelected } = useSelectionStore();
   const { needsLogin } = useAuthStore();
   const [sort, setSort] = useState<FileSortKey>(DEFAULT_FILE_SORT);

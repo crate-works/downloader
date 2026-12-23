@@ -1,5 +1,6 @@
 import { Readable } from 'node:stream';
 import { config } from '#/server/services/config.ts';
+import { RoCrateApiError } from '#/server/services/rocrate.ts';
 import type { Entity } from '#/shared/types/index.ts';
 
 const baseUrl = config.ROCRATE_API_BASE_URL;
@@ -51,7 +52,7 @@ export const getEntity = async (entityId: string, token?: string, signal?: Abort
   });
 
   if (!response.ok) {
-    throw new Error(`Failed to get entity: ${response.status} ${response.statusText}`);
+    throw new RoCrateApiError(response.status, `Failed to get entity: ${response.status} ${response.statusText}`);
   }
 
   return response.json() as Promise<Entity>;
@@ -66,7 +67,7 @@ const getEntityMetadata = async (entityId: string, token?: string, signal?: Abor
   });
 
   if (!response.ok) {
-    throw new Error(`Failed to get RO-Crate metadata: ${response.status} ${response.statusText}`);
+    throw new RoCrateApiError(response.status, `Failed to get RO-Crate metadata: ${response.status} ${response.statusText}`);
   }
 
   return response.json();

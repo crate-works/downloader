@@ -4,14 +4,14 @@ import { getCookie } from '#/server/services/cookies.ts';
 import * as rocrate from '#/server/services/rocrate.ts';
 import type { RoCrateFile } from '#/shared/types/index.ts';
 
-const itemFilesSchema = z.object({
-  itemId: z.string().min(1),
+const filesSchema = z.object({
+  parentId: z.string().min(1),
 });
 
-export const getFilesInItem = createServerFn({ method: 'GET' })
-  .validator(itemFilesSchema)
+export const getFiles = createServerFn({ method: 'GET' })
+  .validator(filesSchema)
   .handler(async ({ data }): Promise<RoCrateFile[]> => {
     const token = getCookie('access_token');
 
-    return rocrate.getFilesInItem(data.itemId, token);
+    return rocrate.getFiles(data.parentId, token);
   });

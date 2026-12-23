@@ -1,5 +1,6 @@
-import { atom, useAtom, useAtomValue, useSetAtom } from 'jotai';
+import { atom, type Getter, type Setter, useAtom, useAtomValue, useSetAtom } from 'jotai';
 import { useCallback } from 'react';
+import { isCollection } from '#/shared/types/entity.ts';
 import type { Entity, RoCrateFile } from '#/shared/types/index.ts';
 
 type SelectionStateType = 'full' | 'partial' | 'none';
@@ -26,20 +27,18 @@ const selectedFilesAtom = atom(new Set<string>());
 const expandedCollectionsAtom = atom(new Set<string>());
 const expandedItemsAtom = atom(new Set<string>());
 
-const pendingCollectionsAtom = atom(new Set<string>());
-const pendingItemsAtom = atom(new Set<string>());
+const pendingMembersAtom = atom(new Set<string>());
+const pendingFilesAtom = atom(new Set<string>());
+const failedLoadsAtom = atom<ReadonlySet<string>>(new Set<string>());
 
-const collectionItemsAtom = atom(new Map<string, string[]>());
-const itemFilesAtom = atom(new Map<string, string[]>());
+type CollectionMembers = { collections: string[]; items: string[] };
+
+const collectionMembersAtom = atom(new Map<string, CollectionMembers>());
+const filesByParentAtom = atom(new Map<string, string[]>());
 
 const fileMetadataAtom = atom(new Map<string, RoCrateFile>());
 
 // Derived atoms
-const pendingInfoAtom = atom((get) => ({
-  pendingCollections: get(pendingCollectionsAtom).size,
-  pendingItems: get(pendingItemsAtom).size,
-}));
-
 const selectedFilesListAtom = atom((get) => {
   const isFileIncluded = get(isFileIncludedAtom);
   const selectedFiles = get(selectedFilesAtom);
@@ -60,154 +59,141 @@ const selectedFileIdsAtom = atom((get) => get(selectedFilesListAtom).map((file) 
 
 const totalSelectedSizeAtom = atom((get) => get(selectedFilesListAtom).reduce((total, file) => total + file.size, 0));
 
-// Action atoms
-const selectCollectionAtom = atom(null, (get, set, collectionId: string) => {
-  const isFileIncluded = get(isFileIncludedAtom);
-  const selectedCollections = get(selectedCollectionsAtom);
-  const expandedCollections = get(expandedCollectionsAtom);
-  const pendingCollections = get(pendingCollectionsAtom);
-  const selectedItems = get(selectedItemsAtom);
-  const pendingItems = get(pendingItemsAtom);
-  const expandedItems = get(expandedItemsAtom);
-  const selectedFiles = get(selectedFilesAtom);
-  const collectionItems = get(collectionItemsAtom);
-  const itemFiles = get(itemFilesAtom);
-  const fileMetadata = get(fileMetadataAtom);
+const selectionAtoms = {
+  selectedCollections: selectedCollectionsAtom,
+  selectedItems: selectedItemsAtom,
+  selectedFiles: selectedFilesAtom,
+  expandedCollections: expandedCollectionsAtom,
+  expandedItems: expandedItemsAtom,
+  pendingMembers: pendingMembersAtom,
+  pendingFiles: pendingFilesAtom,
+};
 
-  const newSelectedCollections = new Set(selectedCollections);
-  const newExpandedCollections = new Set(expandedCollections);
-  const newPendingCollections = new Set(pendingCollections);
-  const newSelectedItems = new Set(selectedItems);
-  const newPendingItems = new Set(pendingItems);
-  const newExpandedItems = new Set(expandedItems);
-  const newSelectedFiles = new Set(selectedFiles);
+type SelectionKey = keyof typeof selectionAtoms;
 
-  newSelectedCollections.add(collectionId);
-  newExpandedCollections.add(collectionId);
+// Returns a copy of the named set to change, copying only the ones a change touches.
+type SelectionDraft = (key: SelectionKey) => Set<string>;
 
-  const existingItemIds = collectionItems.get(collectionId);
-  if (existingItemIds) {
-    existingItemIds.forEach((itemId) => {
-      newSelectedItems.add(itemId);
+const updateSelection = (get: Getter, set: Setter, change: (draft: SelectionDraft) => void) => {
+  const copies = new Map<SelectionKey, Set<string>>();
 
-      const existingFileIds = itemFiles.get(itemId);
-      if (existingFileIds) {
-        existingFileIds.forEach((fileId) => {
-          const file = fileMetadata.get(fileId);
-          if (file && isFileIncluded(file)) {
-            newSelectedFiles.add(fileId);
-          }
-        });
-      } else {
-        newPendingItems.add(itemId);
-        newExpandedItems.add(itemId);
-      }
+  change((key) => {
+    const copy = copies.get(key) ?? new Set(get(selectionAtoms[key]));
+    copies.set(key, copy);
+
+    return copy;
+  });
+
+  for (const [key, copy] of copies) {
+    set(selectionAtoms[key], copy);
+  }
+};
+
+const loadedTree = (get: Getter, collectionId: string) => {
+  const collectionMembers = get(collectionMembersAtom);
+  const collectionIds = new Set([collectionId]);
+  const itemIds = new Set<string>();
+
+  // A Set's iterator also visits entries added while iterating.
+  for (const id of collectionIds) {
+    const members = collectionMembers.get(id);
+    members?.collections.forEach((subCollectionId) => {
+      collectionIds.add(subCollectionId);
     });
-  } else {
-    newPendingCollections.add(collectionId);
+    members?.items.forEach((itemId) => {
+      itemIds.add(itemId);
+    });
   }
 
-  set(selectedCollectionsAtom, newSelectedCollections);
-  set(expandedCollectionsAtom, newExpandedCollections);
-  set(pendingCollectionsAtom, newPendingCollections);
-  set(selectedItemsAtom, newSelectedItems);
-  set(pendingItemsAtom, newPendingItems);
-  set(expandedItemsAtom, newExpandedItems);
-  set(selectedFilesAtom, newSelectedFiles);
+  return { collectionIds, itemIds };
+};
+
+const addFilesOf = (get: Getter, draft: SelectionDraft, parentId: string) => {
+  const fileIds = get(filesByParentAtom).get(parentId);
+  if (!fileIds) {
+    draft('pendingFiles').add(parentId);
+
+    return;
+  }
+
+  const isFileIncluded = get(isFileIncludedAtom);
+  const fileMetadata = get(fileMetadataAtom);
+  for (const fileId of fileIds) {
+    const file = fileMetadata.get(fileId);
+    if (file && isFileIncluded(file)) {
+      draft('selectedFiles').add(fileId);
+    }
+  }
+};
+
+const removeFilesOf = (get: Getter, draft: SelectionDraft, parentId: string) => {
+  draft('pendingFiles').delete(parentId);
+  for (const fileId of get(filesByParentAtom).get(parentId) ?? []) {
+    draft('selectedFiles').delete(fileId);
+  }
+};
+
+const addCollection = (get: Getter, draft: SelectionDraft, collectionId: string, justLoaded = false) => {
+  const collectionMembers = get(collectionMembersAtom);
+  const { collectionIds, itemIds } = loadedTree(get, collectionId);
+
+  for (const id of collectionIds) {
+    draft('selectedCollections').add(id);
+    if (!collectionMembers.has(id)) {
+      draft('pendingMembers').add(id);
+    }
+    // Its own files were handled when it was ticked, and may have been unticked since.
+    if (!(justLoaded && id === collectionId)) {
+      addFilesOf(get, draft, id);
+    }
+  }
+
+  for (const id of itemIds) {
+    draft('selectedItems').add(id);
+    addFilesOf(get, draft, id);
+    if (draft('pendingFiles').has(id)) {
+      draft('expandedItems').add(id);
+    }
+  }
+};
+
+// Action atoms
+const selectCollectionAtom = atom(null, (get, set, collectionId: string) => {
+  updateSelection(get, set, (draft) => {
+    draft('expandedCollections').add(collectionId);
+    addCollection(get, draft, collectionId);
+  });
 });
 
 const deselectCollectionAtom = atom(null, (get, set, collectionId: string) => {
-  const selectedCollections = get(selectedCollectionsAtom);
-  const pendingCollections = get(pendingCollectionsAtom);
-  const selectedItems = get(selectedItemsAtom);
-  const pendingItems = get(pendingItemsAtom);
-  const selectedFiles = get(selectedFilesAtom);
-  const collectionItems = get(collectionItemsAtom);
-  const itemFiles = get(itemFilesAtom);
+  const { collectionIds, itemIds } = loadedTree(get, collectionId);
 
-  const newSelectedCollections = new Set(selectedCollections);
-  const newPendingCollections = new Set(pendingCollections);
-  const newSelectedItems = new Set(selectedItems);
-  const newPendingItems = new Set(pendingItems);
-  const newSelectedFiles = new Set(selectedFiles);
-
-  newSelectedCollections.delete(collectionId);
-  newPendingCollections.delete(collectionId);
-
-  const itemIds = collectionItems.get(collectionId) || [];
-  itemIds.forEach((itemId) => {
-    newSelectedItems.delete(itemId);
-    newPendingItems.delete(itemId);
-
-    const fileIds = itemFiles.get(itemId) || [];
-    fileIds.forEach((fileId) => {
-      newSelectedFiles.delete(fileId);
-    });
+  updateSelection(get, set, (draft) => {
+    for (const id of collectionIds) {
+      draft('selectedCollections').delete(id);
+      draft('pendingMembers').delete(id);
+      removeFilesOf(get, draft, id);
+    }
+    for (const id of itemIds) {
+      draft('selectedItems').delete(id);
+      removeFilesOf(get, draft, id);
+    }
   });
-
-  set(selectedCollectionsAtom, newSelectedCollections);
-  set(pendingCollectionsAtom, newPendingCollections);
-  set(selectedItemsAtom, newSelectedItems);
-  set(pendingItemsAtom, newPendingItems);
-  set(selectedFilesAtom, newSelectedFiles);
 });
 
 const selectItemAtom = atom(null, (get, set, itemId: string) => {
-  const isFileIncluded = get(isFileIncludedAtom);
-  const selectedItems = get(selectedItemsAtom);
-  const expandedItems = get(expandedItemsAtom);
-  const pendingItems = get(pendingItemsAtom);
-  const selectedFiles = get(selectedFilesAtom);
-  const itemFiles = get(itemFilesAtom);
-  const fileMetadata = get(fileMetadataAtom);
-
-  const newSelectedItems = new Set(selectedItems);
-  const newExpandedItems = new Set(expandedItems);
-  const newPendingItems = new Set(pendingItems);
-  const newSelectedFiles = new Set(selectedFiles);
-
-  newSelectedItems.add(itemId);
-  newExpandedItems.add(itemId);
-
-  const existingFileIds = itemFiles.get(itemId);
-  if (existingFileIds) {
-    existingFileIds.forEach((fileId) => {
-      const file = fileMetadata.get(fileId);
-      if (file && isFileIncluded(file)) {
-        newSelectedFiles.add(fileId);
-      }
-    });
-  } else {
-    newPendingItems.add(itemId);
-  }
-
-  set(selectedItemsAtom, newSelectedItems);
-  set(expandedItemsAtom, newExpandedItems);
-  set(pendingItemsAtom, newPendingItems);
-  set(selectedFilesAtom, newSelectedFiles);
+  updateSelection(get, set, (draft) => {
+    draft('selectedItems').add(itemId);
+    draft('expandedItems').add(itemId);
+    addFilesOf(get, draft, itemId);
+  });
 });
 
 const deselectItemAtom = atom(null, (get, set, itemId: string) => {
-  const selectedItems = get(selectedItemsAtom);
-  const pendingItems = get(pendingItemsAtom);
-  const selectedFiles = get(selectedFilesAtom);
-  const itemFiles = get(itemFilesAtom);
-
-  const newSelectedItems = new Set(selectedItems);
-  const newPendingItems = new Set(pendingItems);
-  const newSelectedFiles = new Set(selectedFiles);
-
-  newSelectedItems.delete(itemId);
-  newPendingItems.delete(itemId);
-
-  const fileIds = itemFiles.get(itemId) || [];
-  fileIds.forEach((fileId) => {
-    newSelectedFiles.delete(fileId);
+  updateSelection(get, set, (draft) => {
+    draft('selectedItems').delete(itemId);
+    removeFilesOf(get, draft, itemId);
   });
-
-  set(selectedItemsAtom, newSelectedItems);
-  set(pendingItemsAtom, newPendingItems);
-  set(selectedFilesAtom, newSelectedFiles);
 });
 
 const toggleFileSelectionAtom = atom(null, (get, set, fileId: string) => {
@@ -243,83 +229,39 @@ const setFilesSelectedAtom = atom(null, (get, set, { fileIds, selected }: { file
   set(selectedFilesAtom, newSet);
 });
 
-const registerItemsForCollectionAtom = atom(null, (get, set, { collectionId, items }: { collectionId: string; items: Entity[] }) => {
-  const isFileIncluded = get(isFileIncludedAtom);
-  const collectionItems = get(collectionItemsAtom);
-  const selectedCollections = get(selectedCollectionsAtom);
-  const selectedItems = get(selectedItemsAtom);
-  const pendingCollections = get(pendingCollectionsAtom);
-  const pendingItems = get(pendingItemsAtom);
-  const expandedItems = get(expandedItemsAtom);
-  const selectedFiles = get(selectedFilesAtom);
-  const itemFiles = get(itemFilesAtom);
-  const fileMetadata = get(fileMetadataAtom);
+// Only a pending collection or item selects what has just loaded, so loading it
+// again never brings back something that has since been unticked.
+const registerCollectionMembersAtom = atom(null, (get, set, { collectionId, members }: { collectionId: string; members: Entity[] }) => {
+  set(
+    collectionMembersAtom,
+    new Map(get(collectionMembersAtom)).set(collectionId, {
+      collections: members.filter(isCollection).map(({ id }) => id),
+      items: members.filter((member) => !isCollection(member)).map(({ id }) => id),
+    }),
+  );
 
-  const itemIds = items.map((item) => item.id);
-  const newCollectionItems = new Map(collectionItems);
-  newCollectionItems.set(collectionId, itemIds);
-  set(collectionItemsAtom, newCollectionItems);
-
-  if (selectedCollections.has(collectionId)) {
-    const newSelectedItems = new Set(selectedItems);
-    const newPendingCollections = new Set(pendingCollections);
-    const newPendingItems = new Set(pendingItems);
-    const newExpandedItems = new Set(expandedItems);
-    const newSelectedFiles = new Set(selectedFiles);
-
-    newPendingCollections.delete(collectionId);
-
-    itemIds.forEach((itemId) => {
-      newSelectedItems.add(itemId);
-
-      const existingFileIds = itemFiles.get(itemId);
-      if (existingFileIds) {
-        existingFileIds.forEach((fileId) => {
-          const file = fileMetadata.get(fileId);
-          if (file && isFileIncluded(file)) {
-            newSelectedFiles.add(fileId);
-          }
-        });
-      } else {
-        newPendingItems.add(itemId);
-        newExpandedItems.add(itemId);
-      }
+  if (get(pendingMembersAtom).has(collectionId)) {
+    updateSelection(get, set, (draft) => {
+      draft('pendingMembers').delete(collectionId);
+      addCollection(get, draft, collectionId, true);
     });
-
-    set(selectedItemsAtom, newSelectedItems);
-    set(pendingCollectionsAtom, newPendingCollections);
-    set(pendingItemsAtom, newPendingItems);
-    set(expandedItemsAtom, newExpandedItems);
-    set(selectedFilesAtom, newSelectedFiles);
   }
 });
 
-const registerFilesForItemAtom = atom(null, (get, set, { itemId, files }: { itemId: string; files: RoCrateFile[] }) => {
-  const isFileIncluded = get(isFileIncludedAtom);
-  const itemFiles = get(itemFilesAtom);
-  const selectedItems = get(selectedItemsAtom);
-  const selectedFiles = get(selectedFilesAtom);
-  const pendingItems = get(pendingItemsAtom);
+const registerFilesAtom = atom(null, (get, set, { parentId, files }: { parentId: string; files: RoCrateFile[] }) => {
+  set(
+    filesByParentAtom,
+    new Map(get(filesByParentAtom)).set(
+      parentId,
+      files.map(({ id }) => id),
+    ),
+  );
 
-  const fileIds = files.map((file) => file.id);
-  const newItemFiles = new Map(itemFiles);
-  newItemFiles.set(itemId, fileIds);
-  set(itemFilesAtom, newItemFiles);
-
-  if (selectedItems.has(itemId)) {
-    const newSelectedFiles = new Set(selectedFiles);
-    const newPendingItems = new Set(pendingItems);
-
-    newPendingItems.delete(itemId);
-
-    files.forEach((file) => {
-      if (isFileIncluded(file)) {
-        newSelectedFiles.add(file.id);
-      }
+  if (get(pendingFilesAtom).has(parentId)) {
+    updateSelection(get, set, (draft) => {
+      draft('pendingFiles').delete(parentId);
+      addFilesOf(get, draft, parentId);
     });
-
-    set(selectedFilesAtom, newSelectedFiles);
-    set(pendingItemsAtom, newPendingItems);
   }
 });
 
@@ -383,91 +325,83 @@ const clearSelectionAtom = atom(null, (_get, set) => {
   set(selectedCollectionsAtom, new Set());
   set(selectedItemsAtom, new Set());
   set(selectedFilesAtom, new Set());
-  set(pendingCollectionsAtom, new Set());
-  set(pendingItemsAtom, new Set());
+  set(pendingMembersAtom, new Set());
+  set(pendingFilesAtom, new Set());
 });
 
-// Helper functions to compute selection states
-const getCollectionSelectionState = (
-  collectionId: string,
-  selectedCollections: Set<string>,
-  collectionItems: Map<string, string[]>,
-  selectedItems: Set<string>,
-  pendingCollections: Set<string>,
-  pendingItems: Set<string>,
-  itemFiles: Map<string, string[]>,
-  selectedFiles: Set<string>,
-  fileMetadata: Map<string, RoCrateFile>,
-  isFileIncluded: (file: RoCrateFile) => boolean,
-): SelectionStateType => {
-  if (!selectedCollections.has(collectionId)) {
-    const itemIds = collectionItems.get(collectionId) || [];
-    const hasSelectedItems = itemIds.some((itemId) => selectedItems.has(itemId));
+const itemSelectionStateAtom = atom((get) => {
+  const selectedItems = get(selectedItemsAtom);
+  const pendingFiles = get(pendingFilesAtom);
+  const filesByParent = get(filesByParentAtom);
+  const selectedFiles = get(selectedFilesAtom);
+  const fileMetadata = get(fileMetadataAtom);
+  const isFileIncluded = get(isFileIncludedAtom);
 
-    if (hasSelectedItems) {
-      return 'partial';
+  return (itemId: string): SelectionStateType => {
+    const fileIds = filesByParent.get(itemId) ?? [];
+
+    if (!selectedItems.has(itemId)) {
+      return fileIds.some((fileId) => selectedFiles.has(fileId)) ? 'partial' : 'none';
     }
 
-    return 'none';
-  }
-
-  const itemIds = collectionItems.get(collectionId) || [];
-  if (itemIds.length === 0 && pendingCollections.has(collectionId)) {
-    return 'full';
-  }
-
-  const allItemsFullySelected = itemIds.every((itemId) => {
-    if (!selectedItems.has(itemId)) return false;
-    const fileIds = itemFiles.get(itemId) || [];
-    if (fileIds.length === 0 && pendingItems.has(itemId)) {
-      return true;
+    if (fileIds.length === 0 && pendingFiles.has(itemId)) {
+      return 'full';
     }
 
-    return fileIds.every((fileId) => {
+    const allFilesSelected = fileIds.every((fileId) => {
       const file = fileMetadata.get(fileId);
       if (file && !isFileIncluded(file)) return true;
 
       return selectedFiles.has(fileId);
     });
-  });
 
-  return allItemsFullySelected ? 'full' : 'partial';
-};
+    return allFilesSelected ? 'full' : 'partial';
+  };
+});
 
-const getItemSelectionState = (
-  itemId: string,
-  selectedItems: Set<string>,
-  pendingItems: Set<string>,
-  itemFiles: Map<string, string[]>,
-  selectedFiles: Set<string>,
-  fileMetadata: Map<string, RoCrateFile>,
-  isFileIncluded: (file: RoCrateFile) => boolean,
-): SelectionStateType => {
-  if (!selectedItems.has(itemId)) {
-    const fileIds = itemFiles.get(itemId) || [];
-    const hasSelectedFiles = fileIds.some((fileId) => selectedFiles.has(fileId));
+const collectionSelectionStateAtom = atom((get) => {
+  const selectedCollections = get(selectedCollectionsAtom);
+  const collectionMembers = get(collectionMembersAtom);
+  const filesByParent = get(filesByParentAtom);
+  const selectedFiles = get(selectedFilesAtom);
+  const fileMetadata = get(fileMetadataAtom);
+  const isFileIncluded = get(isFileIncludedAtom);
+  const getItemState = get(itemSelectionStateAtom);
 
-    if (hasSelectedFiles) {
-      return 'partial';
+  const getState = (collectionId: string, seen: Set<string>): SelectionStateType => {
+    seen.add(collectionId);
+
+    const isSelected = selectedCollections.has(collectionId);
+    const members = collectionMembers.get(collectionId);
+    let all = isSelected || (!!members && filesByParent.has(collectionId));
+    let some = false;
+    const isPartial = (state: SelectionStateType) => {
+      all &&= state === 'full';
+      some ||= state !== 'none';
+
+      return some && !all;
+    };
+
+    for (const itemId of members?.items ?? []) {
+      if (isPartial(getItemState(itemId))) return 'partial';
     }
 
-    return 'none';
-  }
+    for (const fileId of filesByParent.get(collectionId) ?? []) {
+      const file = fileMetadata.get(fileId);
+      if (file && !isFileIncluded(file)) continue;
+      if (isPartial(selectedFiles.has(fileId) ? 'full' : 'none')) return 'partial';
+    }
 
-  const fileIds = itemFiles.get(itemId) || [];
-  if (fileIds.length === 0 && pendingItems.has(itemId)) {
-    return 'full';
-  }
+    for (const subCollectionId of members?.collections ?? []) {
+      if (seen.has(subCollectionId)) continue;
+      if (isPartial(getState(subCollectionId, seen))) return 'partial';
+    }
 
-  const allFilesSelected = fileIds.every((fileId) => {
-    const file = fileMetadata.get(fileId);
-    if (file && !isFileIncluded(file)) return true;
+    return all && (some || isSelected) ? 'full' : 'none';
+  };
 
-    return selectedFiles.has(fileId);
-  });
-
-  return allFilesSelected ? 'full' : 'partial';
-};
+  return (collectionId: string): SelectionStateType => getState(collectionId, new Set());
+});
 
 // Custom hook for convenient access (similar to Zustand's useStore)
 export const useSelectionStore = () => {
@@ -476,10 +410,9 @@ export const useSelectionStore = () => {
   const [selectedFiles] = useAtom(selectedFilesAtom);
   const [expandedCollections] = useAtom(expandedCollectionsAtom);
   const [expandedItems] = useAtom(expandedItemsAtom);
-  const [pendingCollections] = useAtom(pendingCollectionsAtom);
-  const [pendingItems] = useAtom(pendingItemsAtom);
-  const [collectionItems] = useAtom(collectionItemsAtom);
-  const [itemFiles] = useAtom(itemFilesAtom);
+  const [pendingMembers] = useAtom(pendingMembersAtom);
+  const [pendingFiles] = useAtom(pendingFilesAtom);
+  const [failedLoads, setFailedLoads] = useAtom(failedLoadsAtom);
   const [fileMetadata] = useAtom(fileMetadataAtom);
 
   const selectCollection = useSetAtom(selectCollectionAtom);
@@ -488,8 +421,8 @@ export const useSelectionStore = () => {
   const deselectItem = useSetAtom(deselectItemAtom);
   const toggleFileSelection = useSetAtom(toggleFileSelectionAtom);
   const setFilesSelected = useSetAtom(setFilesSelectedAtom);
-  const registerItemsForCollection = useSetAtom(registerItemsForCollectionAtom);
-  const registerFilesForItem = useSetAtom(registerFilesForItemAtom);
+  const registerCollectionMembers = useSetAtom(registerCollectionMembersAtom);
+  const registerFiles = useSetAtom(registerFilesAtom);
   const toggleCollectionExpand = useSetAtom(toggleCollectionExpandAtom);
   const toggleItemExpand = useSetAtom(toggleItemExpandAtom);
   const setCollectionExpanded = useSetAtom(setCollectionExpandedAtom);
@@ -497,9 +430,10 @@ export const useSelectionStore = () => {
   const addFileMetadata = useSetAtom(addFileMetadataAtom);
   const clearSelection = useSetAtom(clearSelectionAtom);
 
+  const getCollectionSelectionState = useAtomValue(collectionSelectionStateAtom);
+  const getItemSelectionState = useAtomValue(itemSelectionStateAtom);
   const isFileBlocked = useAtomValue(isFileBlockedAtom);
   const isFileIncluded = useAtomValue(isFileIncludedAtom);
-  const pendingInfo = useAtomValue(pendingInfoAtom);
   const selectedFilesList = useAtomValue(selectedFilesListAtom);
   const selectedFileIds = useAtomValue(selectedFileIdsAtom);
   const totalSelectedSize = useAtomValue(totalSelectedSizeAtom);
@@ -511,10 +445,9 @@ export const useSelectionStore = () => {
     selectedFiles,
     expandedCollections,
     expandedItems,
-    pendingCollections,
-    pendingItems,
-    collectionItems,
-    itemFiles,
+    pendingMembers,
+    pendingFiles,
+    failedLoads,
     fileMetadata,
 
     // Actions
@@ -524,39 +457,26 @@ export const useSelectionStore = () => {
     deselectItem,
     toggleFileSelection,
     setFilesSelected: useCallback((fileIds: string[], selected: boolean) => setFilesSelected({ fileIds, selected }), [setFilesSelected]),
-    registerItemsForCollection: useCallback(
-      (collectionId: string, items: Entity[]) => registerItemsForCollection({ collectionId, items }),
-      [registerItemsForCollection],
+    registerCollectionMembers: useCallback(
+      (collectionId: string, members: Entity[]) => registerCollectionMembers({ collectionId, members }),
+      [registerCollectionMembers],
     ),
-    registerFilesForItem: useCallback((itemId: string, files: RoCrateFile[]) => registerFilesForItem({ itemId, files }), [registerFilesForItem]),
+    registerFiles: useCallback((parentId: string, files: RoCrateFile[]) => registerFiles({ parentId, files }), [registerFiles]),
     toggleCollectionExpand,
     toggleItemExpand,
     setCollectionExpanded: useCallback((id: string, expanded: boolean) => setCollectionExpanded({ id, expanded }), [setCollectionExpanded]),
     setItemExpanded: useCallback((id: string, expanded: boolean) => setItemExpanded({ id, expanded }), [setItemExpanded]),
     addFileMetadata,
     clearSelection,
+    setFailedLoads,
 
     // Derived
-    getPendingInfo: () => pendingInfo,
     getSelectedFiles: () => selectedFilesList,
     getSelectedFileIds: () => selectedFileIds,
     getTotalSelectedSize: () => totalSelectedSize,
     isFileBlocked,
     isFileIncluded,
-    getCollectionSelectionState: (collectionId: string) =>
-      getCollectionSelectionState(
-        collectionId,
-        selectedCollections,
-        collectionItems,
-        selectedItems,
-        pendingCollections,
-        pendingItems,
-        itemFiles,
-        selectedFiles,
-        fileMetadata,
-        isFileIncluded,
-      ),
-    getItemSelectionState: (itemId: string) =>
-      getItemSelectionState(itemId, selectedItems, pendingItems, itemFiles, selectedFiles, fileMetadata, isFileIncluded),
+    getCollectionSelectionState,
+    getItemSelectionState,
   };
 };
