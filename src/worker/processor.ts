@@ -57,8 +57,11 @@ const createPathAllocator = () => {
 };
 
 // Someone may be allowed to read an item but not a collection above it.
-const skipUnreadable = (collectionId: string) => (error: unknown) => {
-  if (error instanceof RoCrateApiError && (error.status === 403 || error.status === 404)) {
+const skipUnreadable = (collectionId: string, accessToken?: string) => (error: unknown) => {
+  // With a token, a 401 means the sign-in has ended rather than that this collection is restricted.
+  const refusals = accessToken ? [403, 404] : [401, 403, 404];
+
+  if (error instanceof RoCrateApiError && refusals.includes(error.status)) {
     console.warn(`Leaving out unreadable collection: ${collectionId}`);
 
     return undefined;
@@ -102,7 +105,7 @@ const groupFilesByParent = async (
       visited.add(entityId);
       console.log(`Fetching metadata for entity: ${entityId}`);
       const request: Promise<Entity | undefined> = getEntity(entityId, accessToken, signal);
-      const entity: Entity | undefined = await (filesByParent.has(entityId) ? request : request.catch(skipUnreadable(entityId)));
+      const entity: Entity | undefined = await (filesByParent.has(entityId) ? request : request.catch(skipUnreadable(entityId, accessToken)));
       entityId = entity?.memberOf?.id;
       if (entityId) {
         ancestorIds.add(entityId);
@@ -118,7 +121,7 @@ const groupFilesByParent = async (
 export const processJob = async (job: ExportJobMessage): Promise<void> => {
   const { jobId, files, items, email, accessToken } = job;
 
-  console.log(`Processing job ${jobId}: ${files.length} files, ${items.length} items for ${email}`);
+  console.log(`Processing job ${jobId}: ${files.length} files, ${items.length} items for ${email ?? 'someone signed out'}`);
 
   // Cooperative cancellation: cancelJob() aborts this controller, which tears
   // down the in-flight S3 upload and RO-Crate fetches.
@@ -155,7 +158,7 @@ export const processJob = async (job: ExportJobMessage): Promise<void> => {
 
     for (const collectionId of ancestorIds) {
       if (!filesByParent.has(collectionId)) {
-        const metadata = await fetchRoCrateMetadata(collectionId, accessToken, signal).catch(skipUnreadable(collectionId));
+        const metadata = await fetchRoCrateMetadata(collectionId, accessToken, signal).catch(skipUnreadable(collectionId, accessToken));
         if (metadata) {
           addMetadata(collectionId, metadata);
         }
@@ -210,15 +213,17 @@ export const processJob = async (job: ExportJobMessage): Promise<void> => {
       console.error(`Export pipeline failed: ${message}`, error);
       Sentry.captureException(error, { tags: { jobId } });
       failJob(jobId, `Export failed: ${message}`);
-      // Swallowed so the export.ts handler doesn't overwrite the job's failure message
-      await sendDownloadEmail({
-        to: email,
-        fileCount: files.length,
-        totalSize: formatFileSize(totalSize),
-      }).catch((emailError) => {
-        console.error('Failed to send export failure email:', emailError);
-        Sentry.captureException(emailError, { tags: { jobId } });
-      });
+      if (email) {
+        // Swallowed so the export.ts handler doesn't overwrite the job's failure message
+        await sendDownloadEmail({
+          to: email,
+          fileCount: files.length,
+          totalSize: formatFileSize(totalSize),
+        }).catch((emailError) => {
+          console.error('Failed to send export failure email:', emailError);
+          Sentry.captureException(emailError, { tags: { jobId } });
+        });
+      }
 
       return;
     }
@@ -242,14 +247,16 @@ export const processJob = async (job: ExportJobMessage): Promise<void> => {
   console.log('Generating presigned URL');
   const downloadUrl = await generatePresignedUrl(s3Key);
 
-  console.log(`Sending email to ${email}`);
-  updateJobPhase(jobId, 'emailing');
-  await sendDownloadEmail({
-    to: email,
-    downloadUrl,
-    fileCount: files.length,
-    totalSize: formatFileSize(totalSize),
-  });
+  if (email) {
+    console.log(`Sending email to ${email}`);
+    updateJobPhase(jobId, 'emailing');
+    await sendDownloadEmail({
+      to: email,
+      downloadUrl,
+      fileCount: files.length,
+      totalSize: formatFileSize(totalSize),
+    });
+  }
 
   completeJob(jobId, downloadUrl);
   console.log(`Job ${jobId} completed successfully`);

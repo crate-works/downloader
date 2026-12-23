@@ -1,4 +1,5 @@
 import { queryOptions, skipToken } from '@tanstack/react-query';
+import { orLogin } from '#/lib/login.ts';
 import { getAuthStatus } from '#/server/functions/auth.ts';
 import { getCollectionMembers } from '#/server/functions/collections.ts';
 import { findLinkedEntity } from '#/server/functions/entity.ts';
@@ -23,13 +24,13 @@ export const authStatusQueryOptions = queryOptions({
 
 export const membersQueryOptions = (collectionId: string) => ({
   queryKey: ['members', collectionId] as const,
-  queryFn: () => getCollectionMembers({ data: { collectionId } }),
+  queryFn: () => orLogin(getCollectionMembers({ data: { collectionId } })),
   staleTime: STALE_TIME,
 });
 
 export const filesQueryOptions = (parentId: string) => ({
   queryKey: ['files', parentId] as const,
-  queryFn: () => getFiles({ data: { parentId } }),
+  queryFn: () => orLogin(getFiles({ data: { parentId } })),
   staleTime: STALE_TIME,
 });
 
@@ -38,13 +39,13 @@ export type SearchInput = Parameters<typeof searchEntities>[0]['data'];
 export const searchQueryOptions = (input: SearchInput | undefined) =>
   queryOptions({
     queryKey: ['search', input],
-    queryFn: input ? () => searchEntities({ data: input }) : skipToken,
+    queryFn: input ? () => orLogin(searchEntities({ data: input })) : skipToken,
     staleTime: STALE_TIME,
   });
 
 export const linkedEntityQueryOptions = (id: string) =>
   queryOptions({
     queryKey: ['linkedEntity', id],
-    queryFn: () => findLinkedEntity({ data: { id } }),
+    queryFn: () => orLogin(findLinkedEntity({ data: { id } })),
     staleTime: STALE_TIME,
   });

@@ -73,6 +73,16 @@ describe('getCapabilities', () => {
     expect(await getCapabilities()).toEqual(capabilities);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
+
+  it('uses the token of someone signed in when the archive refuses signed-out requests', async () => {
+    const { getCapabilities } = await loadService();
+    const refuseSignedOut = async (_url: string, init: RequestInit) =>
+      'Authorization' in (init.headers ?? {}) ? new Response(JSON.stringify(capabilities)) : new Response('', { status: 401 });
+    fetchMock.mockImplementation(refuseSignedOut as unknown as () => Promise<Response>);
+
+    await expect(getCapabilities()).rejects.toThrow('401');
+    expect(await getCapabilities('token')).toEqual(capabilities);
+  });
 });
 
 describe('getCollectionMembers', () => {

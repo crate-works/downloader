@@ -43,7 +43,7 @@ const required = [
   ['OIDC_CLIENT_ID', 'OIDC client identifier', 'String'],
   ['OIDC_CLIENT_SECRET', 'OIDC client secret', 'String'],
   ['OIDC_REDIRECT_URI', 'OIDC callback URL', 'URL'],
-  ['SESSION_SECRET', 'Session encryption key', 'String (min 32 chars)'],
+  ['SESSION_SECRET', 'Key that signs sessions', 'String (min 32 chars)'],
   ['S3_BUCKET', 'S3 bucket for zip files', 'String'],
   ['EMAIL_FROM', 'Sender email address', 'Email'],
 ];
@@ -53,6 +53,7 @@ const optional = [
   ['PORT', '7000', 'Server port'],
   ['OIDC_SCOPES', 'public openid profile email', 'OIDC scopes to request'],
   ['AWS_REGION', 'ap-southeast-2', 'AWS region'],
+  ['LOGIN_REQUIRED', 'false', 'true sends signed-out visitors straight to the login'],
   ['BLOCKED_MEDIA_TYPES', '(none)', "Media types that can't be downloaded, separated by commas, such as video/mxf"],
   ['SENTRY_DSN', '(none)', 'Sentry DSN; error reporting is off unless set'],
   ['SENTRY_ENVIRONMENT', 'NODE_ENV', 'Environment name reported to Sentry'],
@@ -72,7 +73,7 @@ const prerequisites: { name: string; desc: string; href?: string }[] = [
   { name: 'AWS S3 bucket', desc: 'Stores the generated zip files that users download.' },
   {
     name: 'AWS SES',
-    desc: 'Sends the notification email containing the presigned download link.',
+    desc: 'Emails the download link to people who are signed in.',
   },
 ];
 ---
@@ -138,6 +139,12 @@ const prerequisites: { name: string; desc: string; href?: string }[] = [
     <section>
       <h2 class="text-2xl font-bold tracking-tight text-slate-900">Optional environment variables</h2>
       <Table columns={optionalColumns} rows={optional} />
+      <p class="mt-4 text-slate-600">
+        By default, people can browse and download open files without an account. Their download link appears only on the export's progress page, with no email.
+        Set <InlineCode>LOGIN_REQUIRED=true</InlineCode>
+        if nothing in your archive can be downloaded without an account: visitors then go straight to your login. Either way, your RO-Crate API decides who can
+        download a file, and if it answers signed-out requests with a 401, visitors are sent to the login.
+      </p>
       <p class="mt-4 text-slate-600">
         Files whose type is in <InlineCode>BLOCKED_MEDIA_TYPES</InlineCode>
         are marked "archival" and can't be selected. This isn't access control: your RO-Crate API decides who can fetch a file.

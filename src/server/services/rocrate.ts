@@ -144,7 +144,7 @@ const CAPABILITIES_TTL_MS = 5 * 60 * 1000;
 let cachedCapabilities: { promise: Promise<Capabilities>; fetchedAt: number } | undefined;
 
 // Caching the promise lets concurrent cold requests share one upstream call.
-export const getCapabilities = (): Promise<Capabilities> => {
+const getPublicCapabilities = (): Promise<Capabilities> => {
   if (cachedCapabilities && Date.now() - cachedCapabilities.fetchedAt < CAPABILITIES_TTL_MS) {
     return cachedCapabilities.promise;
   }
@@ -158,4 +158,16 @@ export const getCapabilities = (): Promise<Capabilities> => {
   });
 
   return entry.promise;
+};
+
+export const getCapabilities = async (token?: string): Promise<Capabilities> => {
+  try {
+    return await getPublicCapabilities();
+  } catch (error) {
+    if (token && error instanceof RoCrateApiError && error.status === 401) {
+      return fetchFromApi<Capabilities>('/capabilities', { token });
+    }
+
+    throw error;
+  }
 };

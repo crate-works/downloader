@@ -50,7 +50,8 @@ import Base from '../layouts/Base.astro';
           <p>
             It reads collections from any
             <a href={ROCRATE_API_URL} rel="noopener" class="font-medium text-brand-600 hover:underline">RO-Crate API</a>, lets you drill down from collections
-            to items to individual files, and hands you a tidy zip of just the files you chose — delivered as a download link by email.
+            to items to individual files, and hands you a tidy zip of just the files you chose. The download link appears as soon as it's ready, and is emailed
+            to you too if you're signed in.
           </p>
         </div>
         <dl class="mt-8 grid grid-cols-2 gap-6 sm:max-w-md">
@@ -60,7 +61,7 @@ import Base from '../layouts/Base.astro';
           </div>
           <div>
             <dt class="text-sm text-slate-500">Delivery</dt>
-            <dd class="text-lg font-semibold text-slate-900">Zip via email link</dd>
+            <dd class="text-lg font-semibold text-slate-900">Zip by download link</dd>
           </div>
         </dl>
       </div>
@@ -147,7 +148,7 @@ import Base from '../layouts/Base.astro';
           >
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"></path>
           </svg>
-          Selected files are zipped and uploaded in the background, then a download link lands in your inbox.
+          Selected files are zipped and uploaded in the background, then you get a download link, by email too if you're signed in.
         </FeatureCard>
       </div>
     </div>
@@ -156,7 +157,7 @@ import Base from '../layouts/Base.astro';
   <!-- Flow -->
   <section class="mx-auto max-w-6xl px-4 py-20 sm:px-6">
     <div class="mx-auto max-w-2xl text-center">
-      <h2 class="text-3xl font-bold tracking-tight text-slate-900">From collection to inbox</h2>
+      <h2 class="text-3xl font-bold tracking-tight text-slate-900">From collection to download</h2>
       <p class="mt-4 text-lg text-slate-600">Four steps from opening the browser to receiving your files.</p>
     </div>
     <div class="mt-14">

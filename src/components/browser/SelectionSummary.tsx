@@ -1,24 +1,32 @@
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { Download, Loader2, Trash2, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import { FileSize } from '#/components/common/FileSize.tsx';
 import { LoadingSpinner } from '#/components/common/LoadingSpinner.tsx';
-import { Button } from '#/components/ui/button.tsx';
+import { LoginLink } from '#/components/common/LoginLink.tsx';
+import { Button, buttonVariants } from '#/components/ui/button.tsx';
+import { authStatusQueryOptions } from '#/hooks/queries.ts';
 import { usePendingLoader } from '#/hooks/usePendingLoader.ts';
 import { submitExport } from '#/server/functions/export.ts';
 import { plural } from '#/shared/formatters.ts';
+import type { AuthUser } from '#/shared/types/auth.ts';
+import { useAuthStore } from '#/store/authStore.ts';
 import { useSelectionStore } from '#/store/selectionStore.ts';
 
 type SelectionSummaryProps = {
-  userEmail?: string | undefined;
+  user?: AuthUser | undefined;
 };
 
 const emailSchema = z.string().trim().min(1, 'Email is required').email('Please enter a valid email address');
 
-export const SelectionSummary = ({ userEmail }: SelectionSummaryProps) => {
+export const SelectionSummary = ({ user: loadedUser }: SelectionSummaryProps) => {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { user: currentUser, isLoading: isCheckingSignIn, signInEnded: endedSinceLoading, endSignIn } = useAuthStore();
+  const user = isCheckingSignIn ? loadedUser : currentUser;
+  const signInEnded = endedSinceLoading || (!!loadedUser && !user);
   const {
     getSelectedFiles,
     getEmptyCollectionIds,
@@ -51,7 +59,7 @@ export const SelectionSummary = ({ userEmail }: SelectionSummaryProps) => {
   const hasPending = pendingMembers.size > 0 || pendingFiles.size > 0;
 
   const exportMutation = useMutation({
-    mutationFn: (email: string) =>
+    mutationFn: (email: string | undefined) =>
       submitExport({
         data: {
           files: selectedFiles.map((f) => ({
@@ -65,7 +73,10 @@ export const SelectionSummary = ({ userEmail }: SelectionSummaryProps) => {
         },
       }),
     onSuccess: (result) => {
-      if (result.success && result.jobId) {
+      if (!result.success) {
+        endSignIn();
+        queryClient.invalidateQueries(authStatusQueryOptions);
+      } else {
         clearSelection();
         setShowEmailInput(false);
         setEmailInput('');
@@ -75,8 +86,8 @@ export const SelectionSummary = ({ userEmail }: SelectionSummaryProps) => {
   });
 
   const handleExport = () => {
-    if (userEmail) {
-      exportMutation.mutate(userEmail);
+    if (!user || user.email) {
+      exportMutation.mutate(user?.email);
     } else {
       setShowEmailInput(true);
       setEmailError(null);
@@ -141,12 +152,16 @@ export const SelectionSummary = ({ userEmail }: SelectionSummaryProps) => {
           </div>
 
           <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" onClick={handleClear} disabled={exportMutation.isPending || showEmailInput}>
+            <Button variant="outline" size="sm" onClick={handleClear} disabled={exportMutation.isPending || (showEmailInput && !signInEnded)}>
               <Trash2 className="h-4 w-4 mr-1" />
               Clear
             </Button>
 
-            {showEmailInput ? (
+            {!user && !signInEnded && <LoginLink className={buttonVariants({ variant: 'outline', size: 'sm' })}>Sign in to get it by email</LoginLink>}
+
+            {signInEnded ? (
+              <LoginLink className={buttonVariants({ size: 'sm' })}>Sign in again</LoginLink>
+            ) : showEmailInput && user ? (
               <div className="flex items-center gap-2">
                 <div className="flex flex-col">
                   <div className="flex items-center gap-2">
@@ -208,6 +223,14 @@ export const SelectionSummary = ({ userEmail }: SelectionSummaryProps) => {
             )}
           </div>
         </div>
+
+        {signInEnded ? (
+          <p role="alert" className="mt-2 text-sm font-medium">
+            Your sign-in has ended, so nothing has been exported. Sign in again to export; your selection will be kept.
+          </p>
+        ) : (
+          !user && <p className="mt-2 text-sm">You're not signed in, so the download link will only be on the progress page.</p>
+        )}
 
         {exportMutation.error && <div className="mt-2 text-sm text-destructive">Error: {exportMutation.error.message}</div>}
       </div>

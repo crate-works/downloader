@@ -1,11 +1,13 @@
 import { createStore, Provider } from 'jotai';
 import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FileRow } from '#/components/browser/FileRow.tsx';
 import { MimeTypeFilterBar } from '#/components/browser/MimeTypeFilterBar.tsx';
+import { ENTITY_TYPE } from '#/shared/types/entity.ts';
 import type { Entity, RoCrateFile } from '#/shared/types/index.ts';
-import { blockedMediaTypesAtom, useSelectionStore } from './selectionStore.ts';
+import { wasSignedInAtom } from './authStore.ts';
+import { blockedMediaTypesAtom, restoreSelection, saveSelection, useSelectionStore } from './selectionStore.ts';
 
 type Selection = ReturnType<typeof useSelectionStore>;
 
@@ -146,5 +148,150 @@ describe('the badge', () => {
     { blocked: ['text/plain'], mediaType: 'text/plain', expected: 'archival' },
   ])('is $expected for $mediaType when $blocked is blocked', ({ blocked, mediaType, expected }) => {
     expect(badge(blocked, mediaType)).toBe(expected);
+  });
+});
+
+describe('keeping the selection while logging in', () => {
+  beforeEach(() => {
+    const kept = new Map<string, string>();
+    vi.stubGlobal('sessionStorage', {
+      getItem: (key: string) => kept.get(key) ?? null,
+      setItem: (key: string, value: string) => kept.set(key, value),
+      removeItem: (key: string) => kept.delete(key),
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const comeBack = (before: ReturnType<typeof setup>, isSignedIn = true) => {
+    saveSelection(before.store);
+    const after = setup();
+    restoreSelection(isSignedIn, after.store);
+
+    return after;
+  };
+
+  it('brings back the collections, items and files', () => {
+    const before = setupWithFiles();
+    before.read().registerCollectionMembers('collection', [{ id: 'item' } as Entity]);
+    before.read().selectCollection('collection');
+    const { read } = comeBack(before);
+
+    expect(read().getSelectedFileIds()).toEqual(before.read().getSelectedFileIds());
+    expect(read().getTotalSelectedSize()).toBe(40);
+    expect(read().getCollectionSelectionState('collection')).toBe('full');
+    expect(read().getItemSelectionState('item')).toBe('full');
+  });
+
+  it('keeps a deselected file and a newly opened one out when the item loads again', () => {
+    const before = setupWithFiles();
+    before.read().selectItem('item');
+    before.read().toggleFileSelection('a.mxf');
+    const { read } = comeBack(before);
+    const files = [...FILES.slice(0, -1), file('denied.wav', 'audio/x-wav')];
+    read().addFileMetadata(files);
+    read().registerFiles('item', files);
+
+    expect(read().getSelectedFileIds()).toEqual(['a.wav', 'a.mp3', 'a.txt']);
+  });
+
+  it('carries on loading an item that had not finished', () => {
+    const before = setup();
+    before.read().selectItem('item');
+    const { read } = comeBack(before);
+    expect(read().pendingFiles.size).toBe(1);
+    read().addFileMetadata(FILES);
+    read().registerFiles('item', FILES);
+
+    expect(read().getSelectedFileIds()).toHaveLength(4);
+    expect(read().pendingFiles.size).toBe(0);
+  });
+
+  it('brings it back only once', () => {
+    const before = setupWithFiles();
+    before.read().selectItem('item');
+    comeBack(before);
+    const later = setup();
+    restoreSelection(true, later.store);
+
+    expect(later.read().selectedItems.size).toBe(0);
+  });
+
+  it('says so when the browser refuses to store it', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.stubGlobal('sessionStorage', {
+      setItem: () => {
+        throw new Error('QuotaExceededError');
+      },
+      removeItem: () => {},
+    });
+    const before = setupWithFiles();
+    before.read().selectItem('item');
+
+    expect(saveSelection(before.store)).toBe(false);
+  });
+
+  it('survives a failed login, whose page has nothing selected', () => {
+    const before = setupWithFiles();
+    before.read().selectItem('item');
+    saveSelection(before.store);
+    const { read } = comeBack(setup());
+
+    expect(read().getSelectedFileIds()).toHaveLength(4);
+  });
+
+  it('keeps restricted files after the sign-in ends and the item reloads signed out', () => {
+    const before = setupWithFiles();
+    before.store.set(wasSignedInAtom, true);
+    before.read().selectItem('item');
+    before.read().addFileMetadata(FILES.map((entry) => ({ ...entry, access: { content: false } })));
+
+    expect(comeBack(before).read().getSelectedFileIds()).toEqual(['a.wav', 'a.mxf', 'a.mp3', 'a.txt']);
+  });
+
+  it('waits for a sign-in when it was made signed in', () => {
+    const before = setupWithFiles();
+    before.store.set(wasSignedInAtom, true);
+    before.read().selectItem('item');
+    expect(comeBack(before, false).read().selectedItems.size).toBe(0);
+
+    const later = setup();
+    restoreSelection(true, later.store);
+    expect(later.read().getSelectedFileIds()).toHaveLength(4);
+  });
+
+  it('does not come back once it has been cleared or exported', () => {
+    const before = setupWithFiles();
+    before.read().selectItem('item');
+    saveSelection(before.store);
+    before.read().clearSelection();
+    const later = setup();
+    restoreSelection(true, later.store);
+
+    expect(later.read().selectedItems.size).toBe(0);
+  });
+
+  it('brings back a collection with sub-collections, and its own files', () => {
+    const before = setup();
+    const inside = (filename: string, id: string) => ({ ...file(filename, 'text/plain'), memberOf: { id, name: id } });
+    const sub = { id: 'sub', entityType: ENTITY_TYPE.collection } as Entity;
+    const empty = { id: 'empty', entityType: ENTITY_TYPE.collection } as Entity;
+    before.read().registerCollectionMembers('top', [sub, empty]);
+    before.read().registerCollectionMembers('sub', [{ id: 'talk' } as Entity]);
+    before.read().registerCollectionMembers('empty', []);
+    for (const [id, files] of Object.entries({ top: [inside('readme.txt', 'top')], sub: [], empty: [], talk: [inside('talk.txt', 'talk')] })) {
+      before.read().addFileMetadata(files);
+      before.read().registerFiles(id, files);
+    }
+    before.read().selectCollection('top');
+    const { read } = comeBack(before);
+
+    expect(read().getSelectedFileIds().sort()).toEqual(['readme.txt', 'talk.txt']);
+    expect(['top', 'sub', 'empty'].map(read().getCollectionSelectionState)).toEqual(['full', 'full', 'full']);
+    expect(read().getEmptyCollectionIds()).toEqual(['empty']);
+    read().deselectCollection('top');
+    expect(read().getSelectedFileIds()).toEqual([]);
   });
 });

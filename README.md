@@ -1,13 +1,14 @@
 # Collection Downloader
 
-A web application for browsing RO-Crate collections hierarchically, selecting files, and requesting zip downloads via email.
+A web application for browsing RO-Crate collections hierarchically, selecting files, and downloading them as a zip.
 
 ## Features
 
 - **Hierarchical Browser:** Navigate Collections → Sub-collections → Items → Files with expand/collapse
+- **Open to Everyone:** Browse and download open files without an account, or require a login for everything
 - **Blocked Media Types:** Stop chosen formats, such as WAV or MXF, from being downloaded
 - **File Size Tracking:** View sizes at file, item, and collection levels with running totals
-- **Background Export:** Selected files are zipped and uploaded to S3, with download link emailed
+- **Background Export:** Selected files are zipped and uploaded to S3, with the download link emailed to people who are signed in
 
 ## Tech Stack
 
@@ -90,10 +91,10 @@ A web application for browsing RO-Crate collections hierarchically, selecting fi
 ```
 
 1. User browses collections and selects files in the React frontend
-2. Server functions fetch data from RO-Crate API with user's access token
+2. Server functions fetch data from RO-Crate API with the user's access token, or without one when they are signed out
 3. Export request triggers in-process background job
 4. Processor downloads files, creates zip, uploads to S3
-5. Email with presigned download link sent via SES, or SMTP when `SMTP_URL` is set
+5. The progress page shows a presigned download link. People who are signed in also get it by email, via SES, or SMTP when `SMTP_URL` is set
 
 ## Project Structure
 
@@ -184,25 +185,40 @@ The application is published as a Docker image to GitHub Container Registry.
 | `OIDC_CLIENT_ID`       | OIDC client identifier   | String                |
 | `OIDC_CLIENT_SECRET`   | OIDC client secret       | String                |
 | `OIDC_REDIRECT_URI`    | OIDC callback URL        | URL                   |
-| `SESSION_SECRET`       | Session encryption key   | String (min 32 chars) |
+| `SESSION_SECRET`       | Key that signs sessions  | String (min 32 chars) |
 | `S3_BUCKET`            | S3 bucket for zip files  | String                |
 | `EMAIL_FROM`           | Sender email address     | Email                 |
 
 #### Optional
 
-| Variable                    | Default                       | Description                                                                           |
-| --------------------------- | ----------------------------- | ------------------------------------------------------------------------------------- |
-| `NODE_ENV`                  | `development`                 | Environment mode (`development`, `production`, `test`)                                |
-| `PORT`                      | `7000`                        | Server port                                                                           |
-| `BASE_PATH`                 | _(root)_                      | Subpath to serve the app under, e.g. `/downloader`                                    |
-| `OIDC_SCOPES`               | `public openid profile email` | OIDC scopes to request                                                                |
-| `AWS_REGION`                | `ap-southeast-2`              | AWS region                                                                            |
-| `AWS_ENDPOINT_URL_S3`       | _(AWS S3)_                    | Endpoint of an S3-compatible store, e.g. Versity Gateway                              |
-| `SMTP_URL`                  | _(none)_                      | `smtp://` or `smtps://` URL to send email via SMTP instead of SES; see [SMTP](#smtp)  |
-| `BLOCKED_MEDIA_TYPES`       | _(none)_                      | Media types that can't be downloaded; see [Blocked media types](#blocked-media-types) |
-| `SENTRY_DSN`                | _(none)_                      | Sentry DSN for server and browser errors; off unless set                              |
-| `SENTRY_ENVIRONMENT`        | value of `NODE_ENV`           | Environment name reported to Sentry                                                   |
-| `SENTRY_TRACES_SAMPLE_RATE` | `0`                           | Fraction of requests to send as performance traces (`0` to `1`)                       |
+| Variable                    | Default                       | Description                                                                                         |
+| --------------------------- | ----------------------------- | --------------------------------------------------------------------------------------------------- |
+| `NODE_ENV`                  | `development`                 | Environment mode (`development`, `production`, `test`)                                              |
+| `PORT`                      | `7000`                        | Server port                                                                                         |
+| `BASE_PATH`                 | _(root)_                      | Subpath to serve the app under, e.g. `/downloader`                                                  |
+| `OIDC_SCOPES`               | `public openid profile email` | OIDC scopes to request                                                                              |
+| `AWS_REGION`                | `ap-southeast-2`              | AWS region                                                                                          |
+| `AWS_ENDPOINT_URL_S3`       | _(AWS S3)_                    | Endpoint of an S3-compatible store, e.g. Versity Gateway                                            |
+| `SMTP_URL`                  | _(none)_                      | `smtp://` or `smtps://` URL to send email via SMTP instead of SES; see [SMTP](#smtp)                |
+| `LOGIN_REQUIRED`            | `false`                       | `true` sends signed-out visitors straight to the login; see [Requiring a login](#requiring-a-login) |
+| `BLOCKED_MEDIA_TYPES`       | _(none)_                      | Media types that can't be downloaded; see [Blocked media types](#blocked-media-types)               |
+| `SENTRY_DSN`                | _(none)_                      | Sentry DSN for server and browser errors; off unless set                                            |
+| `SENTRY_ENVIRONMENT`        | value of `NODE_ENV`           | Environment name reported to Sentry                                                                 |
+| `SENTRY_TRACES_SAMPLE_RATE` | `0`                           | Fraction of requests to send as performance traces (`0` to `1`)                                     |
+
+#### Requiring a Login
+
+By default, people can browse the archive and download its open files without an account. Restricted files say "Login required", which
+links to the login. The RO-Crate API decides who can download a file.
+
+An export by someone signed out sends no email: its download link appears only on the export's progress page, which lasts an hour after the
+zip is ready. People who sign in get the link by email as well.
+
+Set `LOGIN_REQUIRED=true` if nothing in your archive can be downloaded without an account. Visitors then go straight to your OIDC provider's
+login, and the server refuses searches, listings and exports from anyone signed out. Any value other than `true` or `false` stops the app
+at start-up.
+
+If your RO-Crate API answers signed-out requests with a 401, visitors are sent to the login whatever this is set to.
 
 #### Blocked Media Types
 
@@ -299,7 +315,7 @@ Notes:
 
 ### Health Check
 
-The container includes a built-in health check. The application responds on port `7000` at `BASE_PATH` (the root path `/` by default). You can verify the container is running with:
+The container includes a built-in health check. The application responds on port `7000` at `BASE_PATH` (the root path `/` by default). It answers `200` there without calling the RO-Crate API or the OIDC provider, unless the request accepts `text/html`, as a browser's does: those are redirected. You can verify the container is running with:
 
 ```bash
 curl http://localhost:7000/

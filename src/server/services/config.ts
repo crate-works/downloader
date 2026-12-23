@@ -32,6 +32,8 @@ const envSchema = z.object({
   EMAIL_FROM: z.email(),
   SMTP_URL: emptyAsUnset(z.url({ protocol: /^smtps?$/ })),
 
+  LOGIN_REQUIRED: emptyAsUnset(z.enum(['true', 'false'])).transform((value) => value === 'true'),
+
   BLOCKED_MEDIA_TYPES: emptyAsUnset(mediaTypeList).transform((mediaTypes) => mediaTypes ?? []),
 
   SENTRY_DSN: emptyAsUnset(z.url()),

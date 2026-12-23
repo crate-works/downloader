@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
-import { getCookie } from '#/server/services/cookies.ts';
 import * as rocrate from '#/server/services/rocrate.ts';
+import { asVisitor } from '#/server/services/visitor.ts';
 import type { RoCrateFile } from '#/shared/types/index.ts';
 
 const filesSchema = z.object({
@@ -11,7 +11,5 @@ const filesSchema = z.object({
 export const getFiles = createServerFn({ method: 'GET' })
   .validator(filesSchema)
   .handler(async ({ data }): Promise<RoCrateFile[]> => {
-    const token = getCookie('access_token');
-
-    return rocrate.getFiles(data.parentId, token);
+    return asVisitor((token) => rocrate.getFiles(data.parentId, token));
   });

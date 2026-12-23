@@ -1,4 +1,4 @@
-import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router';
+import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { useSetAtom } from 'jotai';
 import { useHydrateAtoms } from 'jotai/utils';
 import { useEffect, useMemo } from 'react';
@@ -6,6 +6,8 @@ import { z } from 'zod';
 import { LinkedEntityView } from '#/components/browser/LinkedEntityView.tsx';
 import { SelectionSummary } from '#/components/browser/SelectionSummary.tsx';
 import { SearchResults } from '#/components/search/SearchResults.tsx';
+import { useReloadOnSignIn } from '#/hooks/useReloadOnSignIn.ts';
+import { checkLogin, isLoginRequired, loginRedirect, resumePage } from '#/lib/login.ts';
 import {
   declaredFacets,
   declaredFilters,
@@ -15,12 +17,11 @@ import {
   sortFromSearchParams,
   sortSearchParams,
 } from '#/lib/searchModel.ts';
-import { getAuthStatus } from '#/server/functions/auth.ts';
 import { getBlockedMediaTypes } from '#/server/functions/blockedMediaTypes.ts';
 import { getCapabilities } from '#/server/functions/capabilities.ts';
 import { DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS } from '#/shared/constants.ts';
 import type { FacetFilters } from '#/shared/types/search.ts';
-import { blockedMediaTypesAtom } from '#/store/selectionStore.ts';
+import { blockedMediaTypesAtom, restoreSelection } from '#/store/selectionStore.ts';
 
 const browserSearchSchema = z.looseObject({
   q: z.string().min(1).optional(),
@@ -34,19 +35,15 @@ const browserSearchSchema = z.looseObject({
 
 export const Route = createFileRoute('/browser')({
   validateSearch: browserSearchSchema,
-  beforeLoad: async ({ search }) => {
-    const auth = await getAuthStatus();
+  beforeLoad: checkLogin,
+  loader: async ({ location, preload }) => {
+    try {
+      const [capabilities, blockedMediaTypes] = await Promise.all([getCapabilities(), getBlockedMediaTypes()]);
 
-    if (!auth.authenticated) {
-      throw redirect({ to: '/', search: { id: search.id } });
+      return { capabilities, blockedMediaTypes };
+    } catch (error) {
+      throw isLoginRequired(error) ? loginRedirect({ location, preload }) : error;
     }
-
-    return { user: auth.user };
-  },
-  loader: async () => {
-    const [capabilities, blockedMediaTypes] = await Promise.all([getCapabilities(), getBlockedMediaTypes()]);
-
-    return { capabilities, blockedMediaTypes };
   },
   staleTime: 5 * 60 * 1000,
   component: BrowserPage,
@@ -60,6 +57,14 @@ function BrowserPage() {
   useHydrateAtoms([[blockedMediaTypesAtom, blockedMediaTypes]]);
   const setBlockedMediaTypes = useSetAtom(blockedMediaTypesAtom);
   useEffect(() => setBlockedMediaTypes(blockedMediaTypes), [blockedMediaTypes, setBlockedMediaTypes]);
+  const isSignedIn = !!user;
+  useEffect(() => restoreSelection(isSignedIn), [isSignedIn]);
+  useEffect(() => {
+    window.addEventListener('pageshow', resumePage);
+
+    return () => window.removeEventListener('pageshow', resumePage);
+  }, []);
+  useReloadOnSignIn();
   const search = Route.useSearch();
   const { q = '', page, pageSize, id } = search;
 
@@ -149,7 +154,7 @@ function BrowserPage() {
         />
       )}
 
-      <SelectionSummary userEmail={user?.email} />
+      <SelectionSummary user={user} />
     </div>
   );
 }

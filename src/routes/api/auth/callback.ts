@@ -1,28 +1,18 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { config } from '#/server/services/config.ts';
-import { type CookieOptions, cookiePath, getCookieFromRequest, LINKED_ENTITY_COOKIE, serializeCookie } from '#/server/services/cookies.ts';
+import {
+  type CookieOptions,
+  clearCookie,
+  cookiePath,
+  getCookieFromRequest,
+  LOGGED_IN_COOKIE,
+  loginCookie,
+  serializeCookie,
+} from '#/server/services/cookies.ts';
 import { exchangeCodeForTokens, getUserInfo, type UserInfo, verifyIdToken } from '#/server/services/oidc.ts';
-import { appPath } from '#/shared/paths.ts';
-
-const errorRedirect = (message: string): Response =>
-  new Response(null, {
-    status: 302,
-    headers: {
-      Location: `${appPath()}?error=${encodeURIComponent(message)}`,
-    },
-  });
-
-const linkedEntityId = (request: Request): string | undefined => {
-  const value = getCookieFromRequest(request, LINKED_ENTITY_COOKIE);
-
-  try {
-    return value ? decodeURIComponent(value) : undefined;
-  } catch {
-    return undefined;
-  }
-};
-
-const browserPath = (id: string | undefined): string => (id ? `${appPath('browser')}?id=${encodeURIComponent(id)}` : appPath('browser'));
+import { SESSION_COOKIE, signSession } from '#/server/services/session.ts';
+import { appPath, loginErrorPath } from '#/shared/paths.ts';
+import { returnPlace } from '#/shared/returnPlace.ts';
 
 const createCookieOptions = (maxAge: number): CookieOptions => ({
   httpOnly: true,
@@ -42,20 +32,29 @@ export const Route = createFileRoute('/api/auth/callback')({
         const error = url.searchParams.get('error');
         const errorDescription = url.searchParams.get('error_description');
 
+        const keptPlace = state ? getCookieFromRequest(request, loginCookie(state)) : undefined;
+
+        const errorRedirect = (code: string): Response => {
+          const headers = new Headers({ Location: loginErrorPath(code, keptPlace && returnPlace(keptPlace)) });
+          if (state && keptPlace) {
+            headers.append('Set-Cookie', clearCookie(loginCookie(state)));
+          }
+
+          return new Response(null, { status: 302, headers });
+        };
+
         if (error) {
           console.error('OIDC error:', error, errorDescription);
 
-          return errorRedirect(errorDescription || error);
+          return errorRedirect(error);
         }
 
         if (!code) {
-          return errorRedirect('No authorization code received');
+          return errorRedirect('login_failed');
         }
 
-        const savedState = getCookieFromRequest(request, 'oauth_state');
-
-        if (!savedState || savedState !== state) {
-          return errorRedirect('Invalid state parameter');
+        if (!state || !keptPlace) {
+          return errorRedirect('login_expired');
         }
 
         try {
@@ -72,10 +71,10 @@ export const Route = createFileRoute('/api/auth/callback')({
           const cookieOptions = createCookieOptions(maxAge);
 
           const cookies: string[] = [
-            serializeCookie('oauth_state', '', { path: cookiePath, maxAge: 0 }),
-            serializeCookie(LINKED_ENTITY_COOKIE, '', { path: cookiePath, maxAge: 0 }),
+            clearCookie(loginCookie(state)),
+            serializeCookie(LOGGED_IN_COOKIE, '1', createCookieOptions(30)),
             serializeCookie('access_token', tokens.access_token, cookieOptions),
-            serializeCookie('user_info', JSON.stringify(user), cookieOptions),
+            serializeCookie(SESSION_COOKIE, await signSession({ user, accessToken: tokens.access_token }, maxAge), cookieOptions),
           ];
 
           if (tokens.id_token) {
@@ -83,7 +82,7 @@ export const Route = createFileRoute('/api/auth/callback')({
           }
 
           const headers = new Headers();
-          headers.set('Location', browserPath(linkedEntityId(request)));
+          headers.set('Location', appPath(returnPlace(keptPlace)));
           for (const cookie of cookies) {
             headers.append('Set-Cookie', cookie);
           }
@@ -95,7 +94,7 @@ export const Route = createFileRoute('/api/auth/callback')({
         } catch (err) {
           console.error('Token exchange error:', err);
 
-          return errorRedirect('Authentication failed');
+          return errorRedirect('login_failed');
         }
       },
     },

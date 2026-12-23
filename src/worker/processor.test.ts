@@ -6,6 +6,7 @@ import { getJobStatus, initJob } from './jobStore.ts';
 import { processJob } from './processor.ts';
 import { sendDownloadEmail } from './services/email.ts';
 import { fetchRoCrateMetadata, getEntity } from './services/rocrate.ts';
+import { uploadStreamToS3 } from './services/s3.ts';
 
 const zip = vi.hoisted(() => ({ paths: [] as string[] }));
 
@@ -18,7 +19,7 @@ vi.mock('./services/zipper.ts', () => ({
   }),
 }));
 vi.mock('./services/s3.ts', () => ({
-  uploadStreamToS3: async () => {},
+  uploadStreamToS3: vi.fn(),
   deleteFromS3: async () => {},
   generatePresignedUrl: async () => 'https://example.com/zip',
 }));
@@ -46,7 +47,7 @@ const file = (parent: string, filename: string, id = `${BASE}/${parent}/${filena
 });
 
 const run = async (files: ExportJobMessage['files'], items: string[] = []) => {
-  initJob('job', files.length, files.length);
+  initJob('job', { totalFiles: files.length, totalSize: files.length, sendsEmail: true });
   await processJob({
     jobId: 'job',
     files,
@@ -64,7 +65,8 @@ const run = async (files: ExportJobMessage['files'], items: string[] = []) => {
 describe('processJob', () => {
   beforeEach(() => {
     zip.paths = [];
-    vi.mocked(sendDownloadEmail).mockResolvedValue(undefined);
+    vi.mocked(sendDownloadEmail).mockReset().mockResolvedValue(undefined);
+    vi.mocked(uploadStreamToS3).mockReset().mockResolvedValue(undefined);
     vi.mocked(fetchRoCrateMetadata).mockImplementation(async () => Buffer.from('{}'));
     vi.mocked(getEntity).mockImplementation(async (id) => {
       const parent = PARENTS[id];
@@ -120,7 +122,7 @@ describe('processJob', () => {
       return Buffer.from('{}');
     });
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    initJob('job', 0, 0);
+    initJob('job', { totalFiles: 0, totalSize: 0, sendsEmail: true });
     await processJob({ jobId: 'job', files: [], items: [{ id: `${BASE}/ICE/S1A/talk` }], email: 'someone@example.com', accessToken: 'token', requestedAt: '' });
 
     expect(getJobStatus('job')?.phase).toBe('failed');
@@ -149,5 +151,61 @@ describe('processJob', () => {
 
   it('stops when a collection is inside itself', async () => {
     expect(await run([file('loop/a', 'a.txt')])).toEqual(['loop/a/a.txt', 'loop/a/ro-crate-metadata.json', 'loop/b/ro-crate-metadata.json']);
+  });
+});
+
+it.each([
+  { name: 'leaves out a collection above that needs a login, for someone signed out', accessToken: undefined, phase: 'complete' },
+  { name: 'fails when the sign-in has ended', accessToken: 'expired', phase: 'failed' },
+])('$name', async ({ accessToken, phase }) => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.mocked(getEntity).mockImplementation(async (id) => {
+    const parent = PARENTS[id];
+
+    return { id, name: id, entityType: ENTITY_TYPE.object, memberOf: parent ? { id: parent, name: parent } : undefined };
+  });
+  vi.mocked(fetchRoCrateMetadata).mockImplementation(async (id) => {
+    if (id === `${BASE}/ICE`) {
+      throw new RoCrateApiError(401, 'login required');
+    }
+
+    return Buffer.from('{}');
+  });
+  initJob('job', { totalFiles: 0, totalSize: 0, sendsEmail: false });
+  await processJob({ jobId: 'job', files: [], items: [{ id: `${BASE}/ICE/S1A` }], accessToken, requestedAt: '' });
+
+  expect(getJobStatus('job')?.phase).toBe(phase);
+});
+
+describe('the email', () => {
+  const exportFor = async (email?: string) => {
+    initJob('job', { totalFiles: 0, totalSize: 0, sendsEmail: !!email });
+    await processJob({ jobId: 'job', files: [], items: [{ id: `${BASE}/ICE` }], email, requestedAt: '' });
+
+    return getJobStatus('job');
+  };
+
+  beforeEach(() => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(fetchRoCrateMetadata).mockImplementation(async () => Buffer.from('{}'));
+    vi.mocked(sendDownloadEmail).mockReset().mockResolvedValue(undefined);
+    vi.mocked(uploadStreamToS3).mockReset().mockResolvedValue(undefined);
+  });
+
+  it('has the link when there is an address', async () => {
+    expect(await exportFor('alice@example.com')).toMatchObject({ phase: 'complete', downloadUrl: 'https://example.com/zip' });
+    expect(sendDownloadEmail).toHaveBeenCalledWith(expect.objectContaining({ to: 'alice@example.com' }));
+  });
+
+  it('is not sent when there is no address', async () => {
+    expect(await exportFor()).toMatchObject({ phase: 'complete', downloadUrl: 'https://example.com/zip', sendsEmail: false });
+    expect(sendDownloadEmail).not.toHaveBeenCalled();
+  });
+
+  it('is not sent about a failure when there is no address', async () => {
+    vi.mocked(uploadStreamToS3).mockRejectedValue(new Error('full'));
+
+    expect(await exportFor()).toMatchObject({ phase: 'failed', errorMessage: 'Export failed: full' });
+    expect(sendDownloadEmail).not.toHaveBeenCalled();
   });
 });
