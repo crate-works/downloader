@@ -1,11 +1,11 @@
 # Collection Downloader
 
-A web application for browsing RO-Crate collections hierarchically, selecting files with quality tier filtering, and requesting zip downloads via email.
+A web application for browsing RO-Crate collections hierarchically, selecting files, and requesting zip downloads via email.
 
 ## Features
 
 - **Hierarchical Browser:** Navigate Collections → Items → Files with expand/collapse
-- **Quality Tier Selection:** Choose between archival (WAV, MKV/MXF) and compressed (MP3) formats
+- **Blocked Media Types:** Stop chosen formats, such as WAV or MXF, from being downloaded
 - **File Size Tracking:** View sizes at file, item, and collection levels with running totals
 - **Background Export:** Selected files are zipped and uploaded to S3, with download link emailed
 
@@ -190,18 +190,31 @@ The application is published as a Docker image to GitHub Container Registry.
 
 #### Optional
 
-| Variable                    | Default                       | Description                                                                          |
-| --------------------------- | ----------------------------- | ------------------------------------------------------------------------------------ |
-| `NODE_ENV`                  | `development`                 | Environment mode (`development`, `production`, `test`)                               |
-| `PORT`                      | `7000`                        | Server port                                                                          |
-| `BASE_PATH`                 | _(root)_                      | Subpath to serve the app under, e.g. `/downloader`                                   |
-| `OIDC_SCOPES`               | `public openid profile email` | OIDC scopes to request                                                               |
-| `AWS_REGION`                | `ap-southeast-2`              | AWS region                                                                           |
-| `AWS_ENDPOINT_URL_S3`       | _(AWS S3)_                    | Endpoint of an S3-compatible store, e.g. Versity Gateway                             |
-| `SMTP_URL`                  | _(none)_                      | `smtp://` or `smtps://` URL to send email via SMTP instead of SES; see [SMTP](#smtp) |
-| `SENTRY_DSN`                | _(none)_                      | Sentry DSN for server and browser errors; off unless set                             |
-| `SENTRY_ENVIRONMENT`        | value of `NODE_ENV`           | Environment name reported to Sentry                                                  |
-| `SENTRY_TRACES_SAMPLE_RATE` | `0`                           | Fraction of requests to send as performance traces (`0` to `1`)                      |
+| Variable                    | Default                       | Description                                                                           |
+| --------------------------- | ----------------------------- | ------------------------------------------------------------------------------------- |
+| `NODE_ENV`                  | `development`                 | Environment mode (`development`, `production`, `test`)                                |
+| `PORT`                      | `7000`                        | Server port                                                                           |
+| `BASE_PATH`                 | _(root)_                      | Subpath to serve the app under, e.g. `/downloader`                                    |
+| `OIDC_SCOPES`               | `public openid profile email` | OIDC scopes to request                                                                |
+| `AWS_REGION`                | `ap-southeast-2`              | AWS region                                                                            |
+| `AWS_ENDPOINT_URL_S3`       | _(AWS S3)_                    | Endpoint of an S3-compatible store, e.g. Versity Gateway                              |
+| `SMTP_URL`                  | _(none)_                      | `smtp://` or `smtps://` URL to send email via SMTP instead of SES; see [SMTP](#smtp)  |
+| `BLOCKED_MEDIA_TYPES`       | _(none)_                      | Media types that can't be downloaded; see [Blocked media types](#blocked-media-types) |
+| `SENTRY_DSN`                | _(none)_                      | Sentry DSN for server and browser errors; off unless set                              |
+| `SENTRY_ENVIRONMENT`        | value of `NODE_ENV`           | Environment name reported to Sentry                                                   |
+| `SENTRY_TRACES_SAMPLE_RATE` | `0`                           | Fraction of requests to send as performance traces (`0` to `1`)                       |
+
+#### Blocked Media Types
+
+Files whose media type is in `BLOCKED_MEDIA_TYPES` are marked "archival" and can't be selected. Use it for formats that are expensive to
+retrieve, such as those kept in cold storage. It isn't access control: the RO-Crate API decides who can fetch a file.
+
+Nothing is blocked by default. Set a comma-separated list, naming every media type your API uses for a format. To block WAV, MKV, AVI, MXF
+and TIFF, as versions before this setting did:
+
+```bash
+BLOCKED_MEDIA_TYPES=audio/wav,audio/x-wav,video/x-matroska,video/matroska,video/mxf,application/mxf,video/x-msvideo,image/tiff
+```
 
 #### AWS Credentials
 

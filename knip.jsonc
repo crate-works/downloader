@@ -1,5 +1,6 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": ["src/server/plugins/*.ts"],
   "ignore": [
     // Marketing/docs site — its own isolated pnpm project, checked separately
     "website/**",

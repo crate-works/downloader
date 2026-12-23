@@ -4,7 +4,7 @@ import { FileSize } from '#/components/common/FileSize.tsx';
 import { Checkbox } from '#/components/ui/checkbox.tsx';
 import type { RangeCheckboxClick } from '#/hooks/useRangeSelect.ts';
 import { cn } from '#/lib/utils.ts';
-import { getFileType, getQualityTier } from '#/shared/types/file.ts';
+import { getFileType } from '#/shared/types/file.ts';
 import type { RoCrateFile } from '#/shared/types/index.ts';
 import { useSelectionStore } from '#/store/selectionStore.ts';
 
@@ -18,11 +18,11 @@ type FileRowProps = {
 };
 
 export const FileRow = ({ file, disabled = false, onCheckboxClick, badge }: FileRowProps) => {
-  const { selectedFiles, toggleFileSelection } = useSelectionStore();
+  const { selectedFiles, toggleFileSelection, isFileBlocked } = useSelectionStore();
 
   const isSelected = selectedFiles.has(file.id);
   const fileType = getFileType(file.mediaType);
-  const qualityTier = getQualityTier(file.mediaType);
+  const isBlocked = isFileBlocked(file);
   const hasAccess = file.access?.content !== false;
 
   const isDisabled = disabled || !hasAccess;
@@ -70,16 +70,14 @@ export const FileRow = ({ file, disabled = false, onCheckboxClick, badge }: File
         </span>
       )}
 
-      {(fileType !== 'other' || qualityTier === 'archival') && (
+      {(fileType !== 'other' || isBlocked) && (
         <span
           className={cn(
             'text-xs px-1.5 py-0.5 rounded',
-            qualityTier === 'archival'
-              ? 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200'
-              : 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200',
+            isBlocked ? 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200' : 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200',
           )}
         >
-          {qualityTier}
+          {isBlocked ? 'archival' : 'presentation'}
         </span>
       )}
 
