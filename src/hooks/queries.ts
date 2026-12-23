@@ -1,11 +1,11 @@
 import { queryOptions, skipToken } from '@tanstack/react-query';
 import { getAuthStatus } from '#/server/functions/auth.ts';
-import { getItemsInCollection } from '#/server/functions/collections.ts';
+import { getCollectionMembers } from '#/server/functions/collections.ts';
 import { findLinkedEntity } from '#/server/functions/entity.ts';
-import { getFilesInItem } from '#/server/functions/items.ts';
+import { getFiles } from '#/server/functions/files.ts';
 import { searchEntities } from '#/server/functions/search.ts';
 
-// Shared query descriptors so the lazy hooks (useItems/useFiles) and the eager
+// Shared query descriptors so the lazy hooks (useCollectionMembers/useFiles) and the eager
 // prefetch (usePagePrefetch) read and write the *same* React Query cache entries.
 // Keeping the keys and staleTime in one place is what lets a prefetched page
 // satisfy the later lazy reads without a refetch.
@@ -21,15 +21,15 @@ export const authStatusQueryOptions = queryOptions({
   refetchInterval: AUTH_CHECK_INTERVAL,
 });
 
-export const itemsQueryOptions = (collectionId: string) => ({
-  queryKey: ['items', collectionId] as const,
-  queryFn: () => getItemsInCollection({ data: { collectionId } }),
+export const membersQueryOptions = (collectionId: string) => ({
+  queryKey: ['members', collectionId] as const,
+  queryFn: () => getCollectionMembers({ data: { collectionId } }),
   staleTime: STALE_TIME,
 });
 
-export const filesQueryOptions = (itemId: string) => ({
-  queryKey: ['files', itemId] as const,
-  queryFn: () => getFilesInItem({ data: { itemId } }),
+export const filesQueryOptions = (parentId: string) => ({
+  queryKey: ['files', parentId] as const,
+  queryFn: () => getFiles({ data: { parentId } }),
   staleTime: STALE_TIME,
 });
 

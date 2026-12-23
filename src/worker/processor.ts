@@ -1,6 +1,8 @@
+import { posix } from 'node:path';
 import * as Sentry from '@sentry/tanstackstart-react';
+import { RoCrateApiError } from '#/server/services/rocrate.ts';
 import { formatFileSize } from '#/shared/formatters.ts';
-import type { ExportFileInfo, ExportItemInfo, ExportJobMessage } from '#/shared/types/index.ts';
+import type { Entity, ExportFileInfo, ExportItemInfo, ExportJobMessage } from '#/shared/types/index.ts';
 import {
   completeJob,
   failJob,
@@ -16,7 +18,7 @@ import { fetchFileStream, fetchRoCrateMetadata, getEntity } from './services/roc
 import { deleteFromS3, generatePresignedUrl, uploadStreamToS3 } from './services/s3.ts';
 import { createStreamingZip } from './services/zipper.ts';
 
-type FilesByItem = Map<string, { itemId: string; collectionId: string; files: ExportFileInfo[] }>;
+type FilesByParent = Map<string, ExportFileInfo[]>;
 
 // Extract a clean directory path from an entity ID (URL)
 // e.g. "https://admin-catalog.nabu-stage.paradisec.org.au/repository/JFTEST/001"
@@ -34,60 +36,83 @@ const extractPathFromId = (entityId: string): string => {
   }
 };
 
-const groupFilesByItem = async (
+// e.g. a second "notes.txt" becomes "notes (2).txt"
+const createPathAllocator = () => {
+  const used = new Set<string>();
+  const nextCopy = new Map<string, number>();
+
+  return (path: string): string => {
+    const { dir, name, ext } = posix.parse(path);
+    let copy = nextCopy.get(path) ?? 2;
+    let unique = path;
+
+    while (used.has(unique)) {
+      unique = posix.join(dir, `${name} (${copy++})${ext}`);
+    }
+    nextCopy.set(path, copy);
+    used.add(unique);
+
+    return unique;
+  };
+};
+
+// Someone may be allowed to read an item but not a collection above it.
+const skipUnreadable = (collectionId: string) => (error: unknown) => {
+  if (error instanceof RoCrateApiError && (error.status === 403 || error.status === 404)) {
+    console.warn(`Leaving out unreadable collection: ${collectionId}`);
+
+    return undefined;
+  }
+
+  throw error;
+};
+
+const groupFilesByParent = async (
   jobId: string,
   items: ExportItemInfo[],
   files: ExportFileInfo[],
   accessToken?: string,
   signal?: AbortSignal,
-): Promise<{ filesByItem: FilesByItem; totalSize: number }> => {
-  const filesByItem: FilesByItem = new Map();
-  const itemCache = new Map<string, string>(); // itemId -> collectionId
-  let totalSize = 0;
-
-  // Grouping resolves the parent collection of every unique item via a network
-  // call each. Report progress against that set so the UI can show a bar.
-  const uniqueItemIds = new Set<string>([...items.map(({ id }) => id), ...files.map((file) => file.memberOf.id)]);
-  const totalItems = uniqueItemIds.size;
-  updateJobGroupProgress(jobId, 0, totalItems);
-
-  const resolveCollectionId = async (itemId: string): Promise<string> => {
-    const cached = itemCache.get(itemId);
-    if (cached) return cached;
-
-    console.log(`Fetching metadata for item: ${itemId}`);
-    const itemMetadata = await getEntity(itemId, accessToken, signal);
-    const collectionId = itemMetadata.memberOf?.id || 'unknown-collection';
-    itemCache.set(itemId, collectionId);
-    updateJobGroupProgress(jobId, itemCache.size, totalItems);
-
-    return collectionId;
-  };
-
+): Promise<{ filesByParent: FilesByParent; ancestorIds: Set<string>; totalSize: number }> => {
   // Seed with every explicitly selected item so empty items still get a directory
-  for (const { id: itemId } of items) {
-    const collectionId = await resolveCollectionId(itemId);
-    const key = `${collectionId}/${itemId}`;
-    if (!filesByItem.has(key)) {
-      filesByItem.set(key, { itemId, collectionId, files: [] });
-    }
-  }
+  const filesByParent: FilesByParent = new Map(items.map(({ id }) => [id, []]));
+  let totalSize = 0;
 
   for (const file of files) {
     totalSize += file.size;
-    const itemId = file.memberOf.id;
-    const collectionId = await resolveCollectionId(itemId);
-
-    const key = `${collectionId}/${itemId}`;
-    const existing = filesByItem.get(key);
-    if (existing) {
-      existing.files.push(file);
+    const siblings = filesByParent.get(file.memberOf.id);
+    if (siblings) {
+      siblings.push(file);
     } else {
-      filesByItem.set(key, { itemId, collectionId, files: [file] });
+      filesByParent.set(file.memberOf.id, [file]);
     }
   }
 
-  return { filesByItem, totalSize };
+  // Finding the collections above each item takes a network call per entity.
+  // Report progress against the items so the UI can show a bar.
+  const ancestorIds = new Set<string>();
+  const visited = new Set<string>();
+  let grouped = 0;
+  updateJobGroupProgress(jobId, grouped, filesByParent.size);
+
+  for (const parentId of filesByParent.keys()) {
+    let entityId: string | undefined = parentId;
+
+    while (entityId && !visited.has(entityId)) {
+      visited.add(entityId);
+      console.log(`Fetching metadata for entity: ${entityId}`);
+      const request: Promise<Entity | undefined> = getEntity(entityId, accessToken, signal);
+      const entity: Entity | undefined = await (filesByParent.has(entityId) ? request : request.catch(skipUnreadable(entityId)));
+      entityId = entity?.memberOf?.id;
+      if (entityId) {
+        ancestorIds.add(entityId);
+      }
+    }
+
+    updateJobGroupProgress(jobId, ++grouped, filesByParent.size);
+  }
+
+  return { filesByParent, ancestorIds, totalSize };
 };
 
 export const processJob = async (job: ExportJobMessage): Promise<void> => {
@@ -106,7 +131,7 @@ export const processJob = async (job: ExportJobMessage): Promise<void> => {
   // Group files by collection/item hierarchy
   console.log('Grouping files by collection and item...');
   updateJobPhase(jobId, 'grouping');
-  const { filesByItem, totalSize } = await groupFilesByItem(jobId, items, files, accessToken, signal);
+  const { filesByParent, ancestorIds, totalSize } = await groupFilesByParent(jobId, items, files, accessToken, signal);
   updateJobTotalSize(jobId, totalSize);
 
   // Streaming phase: fetch → zip → S3 in one pipeline
@@ -121,14 +146,20 @@ export const processJob = async (job: ExportJobMessage): Promise<void> => {
   });
 
   try {
-    // Add RO-Crate metadata for each collection
-    const collectionIds = new Set([...filesByItem.values()].map(({ collectionId }) => collectionId).filter((id) => id !== 'unknown-collection'));
+    const allocatePath = createPathAllocator();
 
-    for (const collectionId of collectionIds) {
-      const collectionPath = extractPathFromId(collectionId);
-      console.log(`Adding RO-Crate metadata for collection: ${collectionId}`);
-      const metadataBuffer = await fetchRoCrateMetadata(collectionId, accessToken, signal);
-      zip.addBuffer(metadataBuffer, `${collectionPath}/ro-crate-metadata.json`);
+    const addMetadata = (entityId: string, metadata: Buffer) => {
+      console.log(`Adding RO-Crate metadata for: ${entityId}`);
+      zip.addBuffer(metadata, allocatePath(`${extractPathFromId(entityId)}/ro-crate-metadata.json`));
+    };
+
+    for (const collectionId of ancestorIds) {
+      if (!filesByParent.has(collectionId)) {
+        const metadata = await fetchRoCrateMetadata(collectionId, accessToken, signal).catch(skipUnreadable(collectionId));
+        if (metadata) {
+          addMetadata(collectionId, metadata);
+        }
+      }
     }
 
     // Register each file lazily — the fetch only happens when yazl is ready to read,
@@ -136,15 +167,12 @@ export const processJob = async (job: ExportJobMessage): Promise<void> => {
     let downloadedCount = 0;
     let streamedBytes = 0;
 
-    for (const [, { itemId, files: itemFiles }] of filesByItem) {
-      const itemPath = extractPathFromId(itemId);
+    for (const [parentId, parentFiles] of filesByParent) {
+      const parentPath = extractPathFromId(parentId);
 
-      // Add RO-Crate metadata for the item
-      console.log(`Adding RO-Crate metadata for item: ${itemId}`);
-      const itemMetadataBuffer = await fetchRoCrateMetadata(itemId, accessToken, signal);
-      zip.addBuffer(itemMetadataBuffer, `${itemPath}/ro-crate-metadata.json`);
+      addMetadata(parentId, await fetchRoCrateMetadata(parentId, accessToken, signal));
 
-      for (const file of itemFiles) {
+      for (const file of parentFiles) {
         const fileIndex = ++downloadedCount;
 
         zip.addStreamLazy(
@@ -160,7 +188,7 @@ export const processJob = async (job: ExportJobMessage): Promise<void> => {
 
             return fileStream;
           },
-          `${itemPath}/${file.filename}`,
+          allocatePath(`${parentPath}/${file.filename}`),
           file.size,
         );
       }

@@ -4,7 +4,7 @@ A web application for browsing RO-Crate collections hierarchically, selecting fi
 
 ## Features
 
-- **Hierarchical Browser:** Navigate Collections → Items → Files with expand/collapse
+- **Hierarchical Browser:** Navigate Collections → Sub-collections → Items → Files with expand/collapse
 - **Blocked Media Types:** Stop chosen formats, such as WAV or MXF, from being downloaded
 - **File Size Tracking:** View sizes at file, item, and collection levels with running totals
 - **Background Export:** Selected files are zipped and uploaded to S3, with download link emailed

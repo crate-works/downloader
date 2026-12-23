@@ -6,7 +6,9 @@ import { z } from 'zod';
 import { FileSize } from '#/components/common/FileSize.tsx';
 import { LoadingSpinner } from '#/components/common/LoadingSpinner.tsx';
 import { Button } from '#/components/ui/button.tsx';
+import { usePendingLoader } from '#/hooks/usePendingLoader.ts';
 import { submitExport } from '#/server/functions/export.ts';
+import { plural } from '#/shared/formatters.ts';
 import { useSelectionStore } from '#/store/selectionStore.ts';
 
 type SelectionSummaryProps = {
@@ -17,7 +19,19 @@ const emailSchema = z.string().trim().min(1, 'Email is required').email('Please 
 
 export const SelectionSummary = ({ userEmail }: SelectionSummaryProps) => {
   const navigate = useNavigate();
-  const { getSelectedFiles, getTotalSelectedSize, clearSelection, getPendingInfo, selectedCollections, selectedItems } = useSelectionStore();
+  const {
+    getSelectedFiles,
+    getEmptyCollectionIds,
+    getTotalSelectedSize,
+    clearSelection,
+    getCollectionSelectionState,
+    pendingMembers,
+    pendingFiles,
+    selectedCollections,
+    selectedItems,
+  } = useSelectionStore();
+
+  const { failedIds, isLoading, retry } = usePendingLoader();
 
   const [showEmailInput, setShowEmailInput] = useState(false);
   const [emailInput, setEmailInput] = useState('');
@@ -31,9 +45,10 @@ export const SelectionSummary = ({ userEmail }: SelectionSummaryProps) => {
   }, [showEmailInput]);
 
   const selectedFiles = getSelectedFiles();
+  const emptyCollectionIds = getEmptyCollectionIds();
   const totalSize = getTotalSelectedSize();
-  const { pendingCollections, pendingItems } = getPendingInfo();
-  const hasPending = pendingCollections > 0 || pendingItems > 0;
+  const tickedCollections = [...selectedCollections].filter((id) => getCollectionSelectionState(id) !== 'none').length;
+  const hasPending = pendingMembers.size > 0 || pendingFiles.size > 0;
 
   const exportMutation = useMutation({
     mutationFn: (email: string) =>
@@ -45,7 +60,7 @@ export const SelectionSummary = ({ userEmail }: SelectionSummaryProps) => {
             size: f.size,
             memberOf: f.memberOf,
           })),
-          items: Array.from(selectedItems).map((id) => ({ id })),
+          items: [...selectedItems, ...emptyCollectionIds].map((id) => ({ id })),
           email,
         },
       }),
@@ -91,7 +106,7 @@ export const SelectionSummary = ({ userEmail }: SelectionSummaryProps) => {
     clearSelection();
   };
 
-  if (selectedFiles.length === 0 && selectedItems.size === 0 && !hasPending) {
+  if (selectedFiles.length === 0 && selectedItems.size === 0 && emptyCollectionIds.length === 0 && !hasPending) {
     return null;
   }
 
@@ -101,17 +116,26 @@ export const SelectionSummary = ({ userEmail }: SelectionSummaryProps) => {
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-4">
             <span className="text-sm font-medium">
-              {selectedCollections.size} collection{selectedCollections.size !== 1 ? 's' : ''}, {selectedItems.size} item{selectedItems.size !== 1 ? 's' : ''},{' '}
-              {selectedFiles.length} file{selectedFiles.length !== 1 ? 's' : ''} selected
+              {plural(tickedCollections, 'collection')}, {plural(selectedItems.size, 'item')}, {plural(selectedFiles.length, 'file')} selected
             </span>
             <span className="text-sm text-muted-foreground">
               Total: <FileSize bytes={totalSize} className="font-medium" />
             </span>
 
-            {hasPending && (
+            {isLoading && (
               <span className="text-sm text-amber-800 flex items-center gap-1">
                 <Loader2 className="h-3 w-3 animate-spin" />
                 Loading more...
+              </span>
+            )}
+
+            {failedIds.length > 0 && (
+              <span className="text-sm text-red-900 flex items-center gap-2" role="alert">
+                Couldn't load {failedIds[0]}
+                {failedIds.length > 1 && ` and ${failedIds.length - 1} more`}
+                <Button variant="outline" size="sm" onClick={retry}>
+                  Retry
+                </Button>
               </span>
             )}
           </div>
@@ -167,7 +191,7 @@ export const SelectionSummary = ({ userEmail }: SelectionSummaryProps) => {
                 size="sm"
                 onClick={handleExport}
                 disabled={exportMutation.isPending || hasPending}
-                title={hasPending ? 'Please wait for all files to load' : undefined}
+                title={isLoading ? 'Please wait for all files to load' : failedIds.length > 0 ? 'Retry or untick what failed to load' : undefined}
               >
                 {exportMutation.isPending ? (
                   <>

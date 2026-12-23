@@ -13,11 +13,12 @@ type ItemRowProps = {
 };
 
 export const ItemRow = ({ item, onCheckboxClick }: ItemRowProps) => {
-  const { expandedItems, pendingItems, selectItem, deselectItem, toggleItemExpand, getItemSelectionState } = useSelectionStore();
+  const { expandedItems, pendingFiles, failedLoads, selectItem, deselectItem, toggleItemExpand, getItemSelectionState } = useSelectionStore();
 
   const selectionState = getItemSelectionState(item.id);
   const isExpanded = expandedItems.has(item.id);
-  const isPending = pendingItems.has(item.id);
+  const isPending = pendingFiles.has(item.id);
+  const hasFailed = failedLoads.has(item.id);
 
   const handleCheckboxChange = () => {
     if (selectionState === 'none') {
@@ -50,7 +51,12 @@ export const ItemRow = ({ item, onCheckboxClick }: ItemRowProps) => {
           <div className="text-sm font-medium truncate flex items-center gap-2">
             {item.name}
             <EntityBadge kind="item" />
-            {isPending && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
+            {isPending &&
+              (hasFailed ? (
+                <span className="text-xs text-destructive">Couldn't load</span>
+              ) : (
+                <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+              ))}
           </div>
           <div className="text-sm italic">{item.id}</div>
           {item.description && <div className="text-xs text-muted-foreground truncate">{item.description}</div>}
@@ -59,7 +65,7 @@ export const ItemRow = ({ item, onCheckboxClick }: ItemRowProps) => {
 
       {isExpanded && (
         <div className="pl-12 pr-2 pb-2">
-          <FileList itemId={item.id} />
+          <FileList parentId={item.id} />
         </div>
       )}
     </div>

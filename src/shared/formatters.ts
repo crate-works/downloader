@@ -9,3 +9,5 @@ export const formatFileSize = (bytes: number): string => {
 
   return `${parseFloat((bytes / k ** i).toFixed(2))} ${units[i]}`;
 };
+
+export const plural = (count: number, noun: string): string => `${count} ${noun}${count === 1 ? '' : 's'}`;

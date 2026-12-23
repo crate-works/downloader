@@ -1,10 +1,9 @@
-import { useQueryClient } from '@tanstack/react-query';
 import pLimit from 'p-limit';
 import { useEffect, useState } from 'react';
-import { ENTITY_TYPE, isCollection, isEssence, isObject } from '#/shared/types/entity.ts';
-import type { Entity, EntityRef, RoCrateFile } from '#/shared/types/index.ts';
-import { useSelectionStore } from '#/store/selectionStore.ts';
-import { filesQueryOptions, itemsQueryOptions } from './queries.ts';
+import { walkCollections } from '#/lib/walkCollections.ts';
+import { isCollection, isEssence, isObject } from '#/shared/types/entity.ts';
+import type { Entity, EntityRef } from '#/shared/types/index.ts';
+import { useContentsLoader } from './useContentsLoader.ts';
 
 const CONCURRENCY = 5;
 
@@ -43,8 +42,7 @@ type PrefetchEntity = { id: string; entityType: string; memberOf?: EntityRef | u
 // selection store. Returns the page-scoped set of file IDs so the filter bar
 // can derive its mimetypes without reading the global, append-only metadata map.
 export const usePagePrefetch = (entities: PrefetchEntity[] | undefined): PagePrefetchState => {
-  const queryClient = useQueryClient();
-  const { registerItemsForCollection, registerFilesForItem, addFileMetadata } = useSelectionStore();
+  const { loadMembers, loadFiles } = useContentsLoader();
   const [state, setState] = useState<PagePrefetchState>(INITIAL);
 
   // Re-run whenever the set of entities on the page changes.
@@ -65,60 +63,39 @@ export const usePagePrefetch = (entities: PrefetchEntity[] | undefined): PagePre
 
     setState({ ...INITIAL, phase: 'items' });
 
-    const resolveItems = async (): Promise<PrefetchEntity[]> => {
-      const collections = entities.filter(isCollection);
-      const directItems = entities.filter(isObject);
-      // An essence is a file; warming its metadata means fetching its parent
-      // item's file list. Multiple essences can share one parent, and a parent
-      // may also appear directly or via a collection, so these are deduped below.
+    const loadOrSkip = (collectionId: string) =>
+      limit(async (): Promise<Entity[]> => {
+        if (cancelled) {
+          return [];
+        }
+
+        try {
+          return await loadMembers(collectionId);
+        } catch {
+          failedCount += 1;
+
+          return [];
+        }
+      });
+
+    // Everything on the page that can hold files, each once: collections at any
+    // depth, items, and the parents of any essences.
+    const resolveParentIds = async (): Promise<string[]> => {
+      const collections = entities.filter(isCollection).map(({ id }) => id);
+      const directItems = entities.filter(isObject).map(({ id }) => id);
       const essenceParentIds = entities
         .filter(isEssence)
         .map((essence) => essence.memberOf?.id)
         .filter((id): id is string => !!id);
 
-      const nested = await Promise.all(
-        collections.map((collection) =>
-          limit(async () => {
-            if (cancelled) {
-              return [] as Entity[];
-            }
+      const walked = await walkCollections(collections, loadOrSkip, MAX_ITEMS);
+      capped = walked.capped;
 
-            try {
-              const items = await queryClient.ensureQueryData(itemsQueryOptions(collection.id));
-
-              if (cancelled) {
-                return [] as Entity[];
-              }
-
-              registerItemsForCollection(collection.id, items);
-              return items;
-            } catch {
-              failedCount += 1;
-              return [] as Entity[];
-            }
-          }),
-        ),
-      );
-
-      // Dedupe by id so each item's files are fetched (and counted) once. Only
-      // the id drives the file fetch, so normalise to the minimal shape.
-      const byId = new Map<string, PrefetchEntity>();
-      const add = (id: string, entityType: string) => {
-        if (!byId.has(id)) {
-          byId.set(id, { id, entityType });
-        }
-      };
-      for (const item of directItems) add(item.id, item.entityType);
-      for (const items of nested) {
-        for (const item of items) add(item.id, item.entityType);
-      }
-      for (const id of essenceParentIds) add(id, ENTITY_TYPE.object);
-
-      return [...byId.values()];
+      return [...new Set([...walked.collectionIds, ...directItems, ...walked.itemIds, ...essenceParentIds])];
     };
 
-    const resolveFiles = async (items: PrefetchEntity[]) => {
-      let scheduled = items;
+    const resolveFiles = async (parentIds: string[]) => {
+      let scheduled = parentIds;
       if (scheduled.length > MAX_ITEMS) {
         scheduled = scheduled.slice(0, MAX_ITEMS);
         capped = true;
@@ -131,21 +108,19 @@ export const usePagePrefetch = (entities: PrefetchEntity[] | undefined): PagePre
       setState((prev) => ({ ...prev, phase: 'files', totalItems: scheduled.length, capped }));
 
       await Promise.all(
-        scheduled.map((item) =>
+        scheduled.map((parentId) =>
           limit(async () => {
             if (cancelled) {
               return;
             }
 
             try {
-              const files = await queryClient.ensureQueryData<RoCrateFile[]>(filesQueryOptions(item.id));
+              const files = await loadFiles(parentId);
 
               if (cancelled) {
                 return;
               }
 
-              addFileMetadata(files);
-              registerFilesForItem(item.id, files);
               for (const file of files) {
                 fileIds.add(file.id);
               }
@@ -167,11 +142,11 @@ export const usePagePrefetch = (entities: PrefetchEntity[] | undefined): PagePre
     };
 
     (async () => {
-      const items = await resolveItems();
+      const parentIds = await resolveParentIds();
       if (cancelled) {
         return;
       }
-      await resolveFiles(items);
+      await resolveFiles(parentIds);
       if (!cancelled) {
         setState((prev) => ({ ...prev, phase: 'done', fileIds: new Set(fileIds), failedCount, capped }));
       }
@@ -181,7 +156,7 @@ export const usePagePrefetch = (entities: PrefetchEntity[] | undefined): PagePre
       cancelled = true;
       limit.clearQueue();
     };
-  }, [signature, queryClient, registerItemsForCollection, registerFilesForItem, addFileMetadata]);
+  }, [signature, loadMembers, loadFiles]);
 
   return state;
 };
