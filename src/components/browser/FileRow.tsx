@@ -1,4 +1,4 @@
-import { File, Lock, Music, Video } from 'lucide-react';
+import { ExternalLink, File, Lock, Music, Video } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { FileSize } from '#/components/common/FileSize.tsx';
 import { Checkbox } from '#/components/ui/checkbox.tsx';
@@ -6,6 +6,7 @@ import type { RangeCheckboxClick } from '#/hooks/useRangeSelect.ts';
 import { cn } from '#/lib/utils.ts';
 import { getFileType } from '#/shared/types/file.ts';
 import type { RoCrateFile } from '#/shared/types/index.ts';
+import { useAuthStore } from '#/store/authStore.ts';
 import { useSelectionStore } from '#/store/selectionStore.ts';
 
 type FileRowProps = {
@@ -15,6 +16,30 @@ type FileRowProps = {
   // Optional badge rendered next to the filename (e.g. an "Essence" marker when
   // the file was surfaced directly by search rather than by browsing its item).
   badge?: ReactNode | undefined;
+};
+
+const ACCESS_BADGE = 'text-xs px-1.5 py-0.5 rounded bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200 flex items-center gap-1';
+
+const AccessBadge = ({ file }: { file: RoCrateFile }) => {
+  const { needsLogin } = useAuthStore();
+  const applyUrl = file.access?.contentAuthorizationUrl;
+
+  if (!needsLogin && applyUrl) {
+    return (
+      <a href={applyUrl} target="_blank" rel="noopener" aria-label={`Apply for access to ${file.filename}`} className={cn(ACCESS_BADGE, 'hover:underline')}>
+        <Lock className="h-3 w-3" />
+        Apply for access
+        <ExternalLink className="h-3 w-3" />
+      </a>
+    );
+  }
+
+  return (
+    <span className={ACCESS_BADGE}>
+      <Lock className="h-3 w-3" />
+      {needsLogin ? 'Login required' : 'Access restricted'}
+    </span>
+  );
 };
 
 export const FileRow = ({ file, disabled = false, onCheckboxClick, badge }: FileRowProps) => {
@@ -45,12 +70,13 @@ export const FileRow = ({ file, disabled = false, onCheckboxClick, badge }: File
   };
 
   return (
-    <div className={cn('flex select-none items-center gap-2 p-1.5 rounded', isDisabled ? 'opacity-40' : 'hover:bg-muted/50')}>
+    <div className={cn('flex select-none items-center gap-2 p-1.5 rounded', isDisabled ? '[&>:not(a)]:opacity-40' : 'hover:bg-muted/50')}>
       <Checkbox
         checked={isSelected && !isDisabled}
         onCheckedChange={handleCheckboxChange}
         onClick={(e) => onCheckboxClick?.(file.id, e, !isSelected)}
         disabled={isDisabled}
+        className="disabled:opacity-20"
         aria-label={`Select ${file.filename}`}
       />
 
@@ -63,12 +89,7 @@ export const FileRow = ({ file, disabled = false, onCheckboxClick, badge }: File
         </div>
       </div>
 
-      {!hasAccess && (
-        <span className="text-xs px-1.5 py-0.5 rounded bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200 flex items-center gap-1">
-          <Lock className="h-3 w-3" />
-          Login required
-        </span>
-      )}
+      {!hasAccess && <AccessBadge file={file} />}
 
       {(fileType !== 'other' || isBlocked) && (
         <span
