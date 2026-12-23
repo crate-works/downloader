@@ -4,11 +4,6 @@ update:
 autoDedupe: true
 saveTypes: true
 
-skills:
-  gitignore: false
-  dirs:
-    - .claude/skills
-
 allowBuilds:
   esbuild: true
   lefthook: true
