@@ -1,3 +1,31 @@
+## [1.20.0](https://github.com/crate-works/downloader/compare/v1.19.0...v1.20.0) (2026-12-23)
+
+### Features
+
+* block no media types unless an archive lists them ([#35](https://github.com/crate-works/downloader/issues/35)) ([f65cf43](https://github.com/crate-works/downloader/commit/f65cf4371efa2914f6d3bc74238f7ef7e211ac83))
+* let each archive choose which media types can't be downloaded ([#35](https://github.com/crate-works/downloader/issues/35)) ([36502f3](https://github.com/crate-works/downloader/commit/36502f354199e3264cb9562f0933eaa0c3627435))
+* let people browse and download open files without logging in ([#41](https://github.com/crate-works/downloader/issues/41)) ([68efd5e](https://github.com/crate-works/downloader/commit/68efd5ebe2566b2a846a5f268b745df8eb37cd81))
+
+### Bug Fixes
+
+* block cross-site calls to server functions ([02181a9](https://github.com/crate-works/downloader/commit/02181a92b77cbde995f0de3254c2e72da84c064a))
+* **deps:** ignore unused exports in the vendored shadcn/ui components ([68e5d5d](https://github.com/crate-works/downloader/commit/68e5d5db56170d2f5079f89c3197b47059406c7c))
+* **deps:** keep hidden commit types out of the changelog ([4d98803](https://github.com/crate-works/downloader/commit/4d98803179e1269d9d37976975c13b76c3eecb1e))
+* **deps:** migrate the Biome config to 2.6.12 ([3963bf5](https://github.com/crate-works/downloader/commit/3963bf52c94c8873c906b65753d1a751bcae025c))
+* give a ticked collection with nothing in it a folder in the zip ([#36](https://github.com/crate-works/downloader/issues/36)) ([12e3327](https://github.com/crate-works/downloader/commit/12e3327fa26634fbd549288d4ab489931394e909))
+* include sub-collections and loose files when browsing a collection ([#36](https://github.com/crate-works/downloader/issues/36)) ([f2c374d](https://github.com/crate-works/downloader/commit/f2c374d424ee5996a97c833c301d680cf6b6be5a))
+* keep keyboard focus when an export is stopped ([ee75308](https://github.com/crate-works/downloader/commit/ee7530863c1925d1e0cba3d1b816e8fea1df2ac0))
+* offer signed-in people the apply link on restricted files ([#37](https://github.com/crate-works/downloader/issues/37)) ([f0f8d59](https://github.com/crate-works/downloader/commit/f0f8d59d1ba7d11ffa43306374c8d1063838fb1b))
+
+### Dependencies
+
+* **deps:** drop build permissions for packages no longer installed ([79b6b74](https://github.com/crate-works/downloader/commit/79b6b74e244abae9c7922e3a3f2c56f41c833e78))
+* **deps:** drop the unused trust policy exclusion ([2935d62](https://github.com/crate-works/downloader/commit/2935d62142d353589e3c817ff35538478d4e7bb8))
+* **deps:** update dependencies to latest ([1f6e516](https://github.com/crate-works/downloader/commit/1f6e516fa614f1332bae1d8e35335f053b0cd9b3))
+* **deps:** update dependencies within ranges ([8d0f851](https://github.com/crate-works/downloader/commit/8d0f8516439aaf4244afa52780a0cc44184ec0de))
+* **deps:** update pnpm and workspace config ([f4376b1](https://github.com/crate-works/downloader/commit/f4376b1f40a16a1d438efc0f8fb7d24212f10bc9))
+* **deps:** update pnpm to 12.30.1 ([33ee138](https://github.com/crate-works/downloader/commit/33ee13876adda56d7a623a63de45668ee572fa58))
+
 ## [1.19.0](https://github.com/crate-works/downloader/compare/v1.18.0...v1.19.0) (2026-12-15)
 
 ### Features
