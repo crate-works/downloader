@@ -21,6 +21,7 @@ export const SelectionSummary = ({ userEmail }: SelectionSummaryProps) => {
   const navigate = useNavigate();
   const {
     getSelectedFiles,
+    getEmptyCollectionIds,
     getTotalSelectedSize,
     clearSelection,
     getCollectionSelectionState,
@@ -44,6 +45,7 @@ export const SelectionSummary = ({ userEmail }: SelectionSummaryProps) => {
   }, [showEmailInput]);
 
   const selectedFiles = getSelectedFiles();
+  const emptyCollectionIds = getEmptyCollectionIds();
   const totalSize = getTotalSelectedSize();
   const tickedCollections = [...selectedCollections].filter((id) => getCollectionSelectionState(id) !== 'none').length;
   const hasPending = pendingMembers.size > 0 || pendingFiles.size > 0;
@@ -58,7 +60,7 @@ export const SelectionSummary = ({ userEmail }: SelectionSummaryProps) => {
             size: f.size,
             memberOf: f.memberOf,
           })),
-          items: Array.from(selectedItems).map((id) => ({ id })),
+          items: [...selectedItems, ...emptyCollectionIds].map((id) => ({ id })),
           email,
         },
       }),
@@ -104,7 +106,7 @@ export const SelectionSummary = ({ userEmail }: SelectionSummaryProps) => {
     clearSelection();
   };
 
-  if (selectedFiles.length === 0 && selectedItems.size === 0 && !hasPending) {
+  if (selectedFiles.length === 0 && selectedItems.size === 0 && emptyCollectionIds.length === 0 && !hasPending) {
     return null;
   }
 

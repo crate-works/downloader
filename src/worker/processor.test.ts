@@ -130,6 +130,10 @@ describe('processJob', () => {
     expect(await run([], ['ICE/S1A/talk'])).toContain('ICE/S1A/talk/ro-crate-metadata.json');
   });
 
+  it('keeps a collection with nothing in it', async () => {
+    expect(await run([], ['ICE/S1A'])).toEqual(['ICE/S1A/ro-crate-metadata.json', 'ICE/ro-crate-metadata.json']);
+  });
+
   it('never uses a path twice', async () => {
     const paths = await run([
       file('ICE', 'ro-crate-metadata.json'),

@@ -403,6 +403,20 @@ const collectionSelectionStateAtom = atom((get) => {
   return (collectionId: string): SelectionStateType => getState(collectionId, new Set());
 });
 
+const emptyCollectionIdsAtom = atom((get) => {
+  const collectionMembers = get(collectionMembersAtom);
+  const filesByParent = get(filesByParentAtom);
+  const selectedFiles = get(selectedFilesAtom);
+  const getState = get(collectionSelectionStateAtom);
+
+  return [...get(selectedCollectionsAtom)].filter((id) => {
+    const members = collectionMembers.get(id);
+    const hasMembers = !members || members.collections.length + members.items.length > 0;
+
+    return !hasMembers && getState(id) === 'full' && !filesByParent.get(id)?.some((fileId) => selectedFiles.has(fileId));
+  });
+});
+
 // Custom hook for convenient access (similar to Zustand's useStore)
 export const useSelectionStore = () => {
   const [selectedCollections] = useAtom(selectedCollectionsAtom);
@@ -434,6 +448,7 @@ export const useSelectionStore = () => {
   const getItemSelectionState = useAtomValue(itemSelectionStateAtom);
   const isFileBlocked = useAtomValue(isFileBlockedAtom);
   const isFileIncluded = useAtomValue(isFileIncludedAtom);
+  const emptyCollectionIds = useAtomValue(emptyCollectionIdsAtom);
   const selectedFilesList = useAtomValue(selectedFilesListAtom);
   const selectedFileIds = useAtomValue(selectedFileIdsAtom);
   const totalSelectedSize = useAtomValue(totalSelectedSizeAtom);
@@ -471,6 +486,7 @@ export const useSelectionStore = () => {
     setFailedLoads,
 
     // Derived
+    getEmptyCollectionIds: () => emptyCollectionIds,
     getSelectedFiles: () => selectedFilesList,
     getSelectedFileIds: () => selectedFileIds,
     getTotalSelectedSize: () => totalSelectedSize,

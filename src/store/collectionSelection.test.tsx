@@ -3,7 +3,9 @@ import { createStore, Provider } from 'jotai';
 import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+
 import { CollectionItem } from '#/components/browser/CollectionItem.tsx';
+import { SelectionSummary } from '#/components/browser/SelectionSummary.tsx';
 import { filesQueryOptions, membersQueryOptions } from '#/hooks/queries.ts';
 import { ENTITY_TYPE, type Entity } from '#/shared/types/entity.ts';
 import type { RoCrateFile } from '#/shared/types/file.ts';
@@ -209,6 +211,43 @@ describe('ticking a collection before it has loaded', () => {
     loadMembers('sub');
 
     expect([...read().expandedCollections]).toEqual(['top']);
+  });
+});
+
+describe('a ticked collection with nothing to download', () => {
+  const empty = (files: RoCrateFile[]) => {
+    const context = setup();
+    context.loadMembers('top', [collection('sub'), object('manuals')]);
+    context.loadMembers('sub', []);
+    context.loadFiles('top');
+    context.loadFiles('sub', files);
+    context.loadFiles('manuals');
+
+    return context;
+  };
+
+  it.each([
+    { name: 'no files', files: [] },
+    { name: 'only a restricted file', files: [{ ...file('secret.txt', 'sub'), access: { content: false } }] },
+  ])('is still exported, with $name', ({ files }) => {
+    const { read, render } = empty(files);
+    read().selectCollection('top');
+    expect(read().getEmptyCollectionIds()).toEqual(['sub']);
+
+    read().deselectCollection('top');
+    expect(read().getEmptyCollectionIds()).toEqual([]);
+    read().selectCollection('sub');
+    expect(read().getEmptyCollectionIds()).toEqual(['sub']);
+    expect(render(<SelectionSummary />)).toContain('Export');
+  });
+
+  it('is not exported once its only file is unticked', () => {
+    const { read } = empty([file('a.txt', 'sub')]);
+    read().selectCollection('sub');
+    expect(read().getEmptyCollectionIds()).toEqual([]);
+    read().toggleFileSelection('a.txt');
+
+    expect(read().getEmptyCollectionIds()).toEqual([]);
   });
 });
 
