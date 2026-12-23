@@ -1,20 +1,10 @@
+import { DEFAULT_COMMIT_TYPES } from 'conventional-changelog-conventionalcommits';
+
+const deps = { type: 'chore', scope: 'deps', section: 'Dependencies' };
+
 const presetConfig = {
-  // The preset's default types, with chore(deps) listed before chore so it gets its own section
-  types: [
-    { type: 'feat', section: 'Features' },
-    { type: 'feature', section: 'Features' },
-    { type: 'fix', section: 'Bug Fixes' },
-    { type: 'perf', section: 'Performance Improvements' },
-    { type: 'revert', section: 'Reverts' },
-    { type: 'chore', scope: 'deps', section: 'Dependencies' },
-    { type: 'docs', section: 'Documentation', hidden: true },
-    { type: 'style', section: 'Styles', hidden: true },
-    { type: 'chore', section: 'Miscellaneous Chores', hidden: true },
-    { type: 'refactor', section: 'Code Refactoring', hidden: true },
-    { type: 'test', section: 'Tests', hidden: true },
-    { type: 'build', section: 'Build System', hidden: true },
-    { type: 'ci', section: 'Continuous Integration', hidden: true },
-  ],
+  // The first match wins, so chore(deps) has to come before chore
+  types: DEFAULT_COMMIT_TYPES.flatMap((entry) => (entry.type === 'chore' ? [deps, entry] : [entry])),
 };
 
 /**
