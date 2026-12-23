@@ -14,9 +14,5 @@ permissions:
     skills: true
 
 allowBuilds:
-  # Downloads its platform binary.
-  esbuild: true
   # Installs the git hooks.
   lefthook: true
-  # Postinstall only copies the service worker file.
-  msw: false
